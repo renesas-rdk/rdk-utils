@@ -22,7 +22,7 @@ fi
 if [ "${PLATFORM}" != "RCAR-V4H-SH" ]; then
 	echo "Error: the fitimage target is only supported for PLATFORM=RCAR-V4H-SH"
 	echo "       (current PLATFORM=${PLATFORM})."
-	echo "       Set it in config.ini or override it: PLAT=RCAR-V4H-SH ./main_build.sh fitimage all"
+	echo "       Set it in config.ini or override it: PLAT=RCAR-V4H-SH ./build.sh rcar-v4h-sh fitimage all"
 	exit 1
 fi
 
@@ -116,14 +116,14 @@ mk_kernel() {
 	echo '|============================================|'
 	echo '| Build/install kernel + device trees + mods |'
 	echo '|============================================|'
-	./build_kernel.sh "modules-install" || exit 1
+	"${RDK_ROOT}/build.sh" rcar-v4h-sh kernel all || exit 1
 }
 
 mk_ext_modules() {
 	echo '|============================================|'
 	echo '|       Build/install external modules       |'
 	echo '|============================================|'
-	./build_ext_modules.sh "install" || exit 1
+	"${RDK_ROOT}/build.sh" rcar-v4h-sh modules all || exit 1
 }
 
 mk_bl31() {
@@ -195,7 +195,7 @@ stage_inputs() {
 
 	if [ ! -f "${KERNEL_DIR}/${KERNEL_IMAGE}" ]; then
 		echo "Error: kernel image not found: ${KERNEL_DIR}/${KERNEL_IMAGE}"
-		echo "       Run './main_build.sh fitimage all' to build it first."
+		echo "       Run './build.sh rcar-v4h-sh fitimage all' to build it first."
 		exit 1
 	fi
 	install -m 644 "${KERNEL_DIR}/${KERNEL_IMAGE}" "${FIT_OUTPUT_DIR}/Image"

@@ -15,7 +15,7 @@
 #
 # Usage:
 #   ./rcar-driver.sh preflight              host tools, report what is missing
-#   ./rcar-driver.sh build <target> <sub>   run main_build.sh from the right cwd
+#   ./rcar-driver.sh build <target> <sub>   ./build.sh rcar-v4h-sh <target> <sub>
 #   ./rcar-driver.sh verify                 assert every artifact invariant
 #   ./rcar-driver.sh smoke                  preflight + full build + verify
 #   ./rcar-driver.sh info                   summarise what is currently built
@@ -26,11 +26,12 @@ DRIVER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # scripts/ -> repo root
 RCAR_UTILS_DIR="$(cd "${DRIVER_DIR}/.." && pwd)"
 SCRIPTS_DIR="${RCAR_UTILS_DIR}/local-build-scripts"
+RDK_ROOT="$(cd "${RCAR_UTILS_DIR}/../.." && pwd)"
 
 # Honour the same overrides the build scripts take, so a driver run follows a
 # build that was pointed somewhere else.
-KERNEL_DIR="${KERNEL_DIR:-${RCAR_UTILS_DIR}/workspace/linux-sh}"
-WORKSPACE_DIR="${WORKSPACE_DIR:-${RCAR_UTILS_DIR}/workspace}"
+WORKSPACE_DIR="${WORKSPACE_DIR:-${RDK_ROOT}/workspace/rcar-v4h-sh}"
+KERNEL_DIR="${KERNEL_DIR:-${WORKSPACE_DIR}/linux}"
 FIT_OUTPUT_DIR="${FIT_OUTPUT_DIR:-${WORKSPACE_DIR}/fitimage}"
 UBOOT_OUTPUT_DIR="${UBOOT_OUTPUT_DIR:-${WORKSPACE_DIR}/u-boot-release}"
 IPL_OUTPUT_DIR="${IPL_OUTPUT_DIR:-${WORKSPACE_DIR}/ipl-burning}"
@@ -39,7 +40,7 @@ TFA_SRC_DIR="${TFA_SRC_DIR:-${WORKSPACE_DIR}/arm-trusted-firmware}"
 TFA_OUTPUT_DIR="${TFA_OUTPUT_DIR:-${TFA_SRC_DIR}/release}"
 
 BOARD_DTB="r8a779g3-sparrow-hawk"
-# GPU firmware installed by "ext-modules install" (RGX_BVNC of build_ext_modules.sh).
+# GPU firmware installed by "modules all" (RGX_BVNC of modules/gles.sh).
 GPU_FW="rgx.fw.30.3.408.101"
 
 PASS=0
@@ -50,12 +51,12 @@ bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$*"; FAIL=$((FAIL + 1)); }
 note() { printf '        %s\n' "$*"; }
 head_() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
-# Value of one config.ini variable as the build scripts see it (e.g. KERNEL_BRANCH).
+# Value of one board.conf variable (e.g. KERNEL_BRANCH); the environment wins,
+# as it does for build.sh.
 config_var() {
+	[ -n "${!1:-}" ] && { echo "${!1}"; return; }
 	(
-		cd "${SCRIPTS_DIR}" || exit 1
-		source ./config.ini
-		source ./common.sh
+		source "${RCAR_UTILS_DIR}/board.conf"
 		echo "${!1:-}"
 	)
 }
@@ -136,23 +137,19 @@ do_preflight() {
 #-----------------------------------------------------------------------------
 # build
 #-----------------------------------------------------------------------------
-# main_build.sh does "source ./config.ini" and "source ./common.sh", so it only
-# works with cwd = local-build-scripts. Called from anywhere else it prints
-# "No such file or directory", runs on with an empty PLATFORM, and the failure
-# reads like a missing file rather than a wrong directory.
 do_build() {
 	if [ $# -lt 2 ]; then
 		echo "usage: rcar-driver.sh build <target> <sub_command>" >&2
-		echo "  targets: kernel ext-modules bl31 initramfs fitimage uboot ipl" >&2
+		echo "  targets: kernel modules bl31 initramfs fitimage uboot ipl boot deploy all" >&2
 		return 2
 	fi
 	head_ "Build: $1 $2"
-	( cd "${SCRIPTS_DIR}" && ./main_build.sh "$1" "$2" )
+	"${RDK_ROOT}/build.sh" rcar-v4h-sh "$1" "$2"
 	local rc=$?
 	if [ $rc -eq 0 ]; then
-		ok "main_build.sh $1 $2 exited 0"
+		ok "build.sh rcar-v4h-sh $1 $2 exited 0"
 	else
-		bad "main_build.sh $1 $2 exited ${rc}"
+		bad "build.sh rcar-v4h-sh $1 $2 exited ${rc}"
 	fi
 	return $rc
 }
@@ -325,7 +322,7 @@ verify_modules() {
 			ok "external module ${extmod}"
 		else
 			bad "external module ${extmod} missing"
-			note "run: rcar-driver.sh build ext-modules install"
+			note "run: rcar-driver.sh build modules all"
 		fi
 	done
 
@@ -342,7 +339,7 @@ verify_modules() {
 		ok "GPU firmware ${GPU_FW} staged with the modules"
 	else
 		bad "usr/lib/firmware/${GPU_FW} missing from the module tree"
-		note "run: rcar-driver.sh build ext-modules install"
+		note "run: rcar-driver.sh build modules all"
 	fi
 }
 
@@ -554,7 +551,7 @@ case "${1:-}" in
 			echo "  preflight failed; not building."
 			exit 1
 		fi
-		do_build fitimage all || exit 1
+		do_build all all || exit 1
 		PASS=0; FAIL=0
 		do_verify
 		;;
