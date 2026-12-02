@@ -67,8 +67,14 @@ menu_path() {
 	esac
 }
 
-# menu_kv <label> <value>: one field line, ending in a newline.
-menu_kv() { printf "%-${MENU_KW}s%s\n" "$1:" "$2"; }
+# menu_kv <label> <value>: one field; a long value continues in its column.
+menu_kv() {
+	local label="$1:" line
+	while IFS= read -r line; do
+		printf "%-${MENU_KW}s%s\n" "${label}" "${line}"
+		label=""
+	done < <(printf '%s\n' "$2" | fold -s -w $((MENU_W - 6 - MENU_KW)) | sed 's/ *$//')
+}
 
 # menu_fit <text> <rows below the text> [<list rows>]
 # Fold <text> into MENU_T and size the dialog: MENU_H high, with a list of
@@ -314,19 +320,49 @@ menu_pick_part() {
 	echo "${target} ${s}"
 }
 
-# Ask where the board is; set MENU_ENV/MENU_ARGS/MENU_LINE for install.
+# Ask where the board is and try the login; set MENU_HOST, MENU_REMOTE and
+# MENU_ENV/MENU_ARGS/MENU_LINE for install.
 menu_ask_install() {
-	local board="$1" variant="$2" host pass
+	local board="$1" variant="$2" host pass out hint
 	local MENU_TITLE="Put the build on a board"
-	menu_fit "Address of the board, as <user>@<ip>.\nThe board must be on and reachable over ssh." 7
-	host="$(menu_wt --cancel-button "Back" --inputbox "${MENU_T}" "${MENU_H}" "${MENU_W}" \
-		"$(menu_last_get host)")" || return 1
-	[ -n "${host}" ] || return 1
+	host="$(menu_last_get host)"
+	while :; do
+		# A retry starts from what was typed, to correct it.
+		menu_fit "Address of the board, as <user>@<ip>, for example ubuntu@192.168.1.20.\nThe board must be on and reachable over ssh." 7
+		host="$(menu_wt --cancel-button "Back" --inputbox "${MENU_T}" "${MENU_H}" "${MENU_W}" "${host}")" || return 1
+		host="${host//[[:space:]]/}"
+		[ -n "${host}" ] || return 1
+		if ! [[ "${host}" =~ ^[A-Za-z_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.:-]*$ ]]; then
+			menu_msg "\"${host}\" is not an address of a board.\n\nWrite the user name on the board, an @, then the IP address or host name of the board, for example ubuntu@192.168.1.20."
+			continue
+		fi
+		menu_fit "Password of ${host} (also used for sudo).\nLeave empty to use your ssh key. It is not saved." 7
+		pass="$(menu_wt --cancel-button "Back" --passwordbox "${MENU_T}" "${MENU_H}" "${MENU_W}")" || return 1
+		# Login and sudo are tried now, not after the questions and the packing.
+		# TERM=ansi: on xterm an infobox is wiped as soon as whiptail exits.
+		[ "${MENU_DRY_RUN:-0}" = 1 ] ||
+			TERM=ansi whiptail --title "${MENU_TITLE}" --infobox "Checking login and sudo on ${host}..." 7 "${MENU_W}"
+		if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
+			MENU_REMOTE="not checked (dry run)"
+			break
+		elif out="$(SSHPASS="${pass}" "${RDK_ROOT}/build.sh" --no-menu "${board}" install "${host}" --check 2>&1 < /dev/null)"; then
+			MENU_REMOTE="$(printf '%s\n' "${out}" | sed -n 's/^Board runs //p')"
+			break
+		fi
+		out="$(printf '%s\n' "${out}" | sed -n 's/^Error: //p' | tail -n 1)"
+		case "${out}" in
+			*"Permission denied"*) hint="The board answers, but refuses the login: check the user name (${host%%@*}) and the password." ;;
+			*"sudo failed"*)       hint="The login works, but that user cannot become root on the board." ;;
+			*"sshpass"*)           hint="Leave the menu and install it, or log in with an ssh key (empty password)." ;;
+			*)                     hint="No answer from ${host#*@}: check the IP address, the network cable and that the board has booted." ;;
+		esac
+		menu_ask "The board cannot be used yet. Nothing was copied.\n\n${out:-The check failed.}\n\n${hint}" \
+			--yes-button "Try again" --no-button "Back" || return 1
+	done
 	menu_last_set host "${host}"
-	menu_fit "Password of ${host} (also used for sudo).\nLeave empty to use your ssh key. It is not saved." 7
-	pass="$(menu_wt --cancel-button "Back" --passwordbox "${MENU_T}" "${MENU_H}" "${MENU_W}")" || return 1
+	MENU_HOST="${host}"
 	MENU_EXTRA=()
-	if menu_ask "Reboot the board after installing, so the new kernel runs?"; then
+	if menu_ask "Login and sudo on ${host} work.\n\n$(menu_kv "Board runs" "${MENU_REMOTE}")\n\nReboot the board after installing, so the new kernel runs?"; then
 		MENU_EXTRA=(--reboot)
 	fi
 	if [ -n "${pass}" ]; then
@@ -441,7 +477,7 @@ menu_board() {
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				menu_go bg "Put the build on a board" "Copy ${built} to the board. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
+				menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"

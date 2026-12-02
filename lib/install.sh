@@ -11,7 +11,7 @@
 # --password (never stored); without one, ssh keys and passwordless sudo.
 
 install_usage() {
-	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run]"
+	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run] [--check]"
 }
 
 # Paths on stdin minus those matching an INSTALL_EXCLUDE glob, which go to <file>.
@@ -45,6 +45,17 @@ install_root() {
 	else
 		install_ssh "sudo -n sh -c $(printf '%q' "$1")" </dev/null
 	fi
+}
+
+# Log in and become root, before anything is packed or copied. Sets INSTALL_HOME.
+install_access() {
+	local out
+	out="$(install_ssh 'echo "$HOME"; uname -r' </dev/null 2>&1)" ||
+		die "cannot log in to ${INSTALL_HOST} (port ${INSTALL_PORT}): $(printf '%s\n' "${out:-no answer}" | tr -d '\r' | tail -n 1)"
+	INSTALL_HOME="$(printf '%s\n' "${out}" | sed -n 1p)"
+	echo "Board runs $(printf '%s\n' "${out}" | sed -n 2p)"
+	install_root true >/dev/null 2>&1 ||
+		die "logged in to ${INSTALL_HOST}, but sudo failed: wrong password, or no passwordless sudo for a key login"
 }
 
 # Script run as root on the board: back up, extract, depmod, check. Arguments:
@@ -130,7 +141,7 @@ install_check_board() {
 }
 
 target_install() {
-	local host="${1:-}" reboot=0 dry=0 rel stamp work backup tmp home
+	local host="${1:-}" reboot=0 dry=0 check=0 rel stamp work backup tmp home
 	INSTALL_PORT=22 INSTALL_WAIT=360
 
 	case "${host}" in ""|all|-*) install_usage ;; esac
@@ -139,6 +150,7 @@ target_install() {
 		case "$1" in
 			--reboot)     reboot=1 ;;
 			--dry-run)    dry=1 ;;
+			--check)      check=1 ;;
 			--password)   [ $# -ge 2 ] || install_usage; export SSHPASS="$2"; shift ;;
 			--password=*) export SSHPASS="${1#*=}" ;;
 			--port)       [ $# -ge 2 ] || install_usage; INSTALL_PORT="$2"; shift ;;
@@ -149,6 +161,10 @@ target_install() {
 	done
 	INSTALL_HOST="${host}"
 	[ -z "${SSHPASS:-}" ] || command -v sshpass >/dev/null 2>&1 || die "sshpass not installed: sudo apt install sshpass"
+	if [ "${dry}" = 0 ] || [ "${check}" = 1 ]; then
+		install_access
+		[ "${check}" = 0 ] || { echo "Login and sudo on ${host} work."; return 0; }
+	fi
 
 	target_verify || die "verify failed: nothing was copied to ${host}"
 	rel="$(deploy_info release)"
@@ -176,9 +192,7 @@ target_install() {
 		return 0
 	fi
 
-	home="$(install_ssh 'echo "$HOME"' </dev/null)" || die "cannot ssh to ${host} (port ${INSTALL_PORT})"
-	echo "Board runs $(install_ssh 'uname -r' </dev/null)"
-	install_root true >/dev/null || die "no root on ${host}: sudo failed"
+	home="${INSTALL_HOME}"
 
 	stamp="$(date +%Y%m%d-%H%M%S)"
 	work="${home}/.rdk-install-${stamp}"
