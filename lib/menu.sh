@@ -221,17 +221,63 @@ menu_stages() {
 
 menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
 
+# How long each stage took before, as lines "<stage>[.<variant>]=<seconds>".
+menu_times_file() { echo "${WORKSPACE_DIR}/logs/.stage-times"; }
+
+menu_time_get() {
+	sed -n "s/^$1${KERNEL_VARIANT:+.${KERNEL_VARIANT}}=//p" "$(menu_times_file)" 2>/dev/null | tail -n 1
+}
+
+# Remember <seconds> for <stage>. A run with nothing to build is short, so the
+# time only drops by a quarter at once.
+menu_time_set() {
+	local key="$1${KERNEL_VARIANT:+.${KERNEL_VARIANT}}" old f tmp
+	f="$(menu_times_file)"
+	old="$(menu_time_get "$1")"
+	[ -z "${old}" ] || [ "$2" -ge $((old * 3 / 4)) ] || set -- "$1" $((old * 3 / 4))
+	tmp="${f}.tmp"
+	{ [ ! -f "${f}" ] || grep -v "^${key}=" "${f}"; echo "${key}=$2"; } > "${tmp}" 2>/dev/null && mv "${tmp}" "${f}"
+}
+
+# How far a stage is, in thousandths, after <elapsed> seconds. With the time
+# of an earlier run it reaches 900 at that time. Without one it rises fast at
+# first. Either way it keeps rising slowly and never reaches 1000, so a long
+# stage does not look stuck.
+menu_stage_part() {
+	local t="$1" est="${2:-0}"
+	if [ "${est}" -le 0 ]; then
+		echo $((900 * t / (t + 120)))
+	elif [ "${t}" -le "${est}" ]; then
+		echo $((900 * t / est))
+	else
+		echo $((900 + 90 * (t - est) / t))
+	fi
+}
+
 # Run the command behind a progress screen, with its output in <log>. The
 # screen lists every stage with its state and time. A line
-# "==> <board>: <stage>" in the log starts a stage. The screen also shows the
-# last log line, so the user sees that a long stage is still running. A key or
-# a mouse click asks whether to stop the run. Sets MENU_TIME and MENU_STOPPED.
+# "==> <board>: <stage>" in the log starts a stage. The bar moves inside a
+# stage too, by the time the stage took in an earlier run. The screen also
+# shows the last log line, so the user sees that a long stage is still
+# running. A key or a mouse click asks whether to stop the run. Sets MENU_TIME
+# and MENU_STOPPED.
 menu_run_bg() {
 	local log="$1" pid gauge gfd n i=0 j name last now text key ask=0 start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
+	local est=() weight=() total=0 known=0 sum=0 before pct hint rc
 	shift
 	stages=("$@")
 	n="${#stages[@]}"
 	began[0]="${start}"
+	# A stage without a remembered time weighs as much as the average of the others.
+	for ((j = 0; j < n; j++)); do
+		est[j]="$(menu_time_get "${stages[j]}")"
+		[ -z "${est[j]}" ] || { known=$((known + 1)); sum=$((sum + est[j])); }
+	done
+	for ((j = 0; j < n; j++)); do
+		weight[j]="${est[j]:-$((known > 0 ? sum / known : 60))}"
+		[ "${weight[j]}" -gt 0 ] || weight[j]=1
+		total=$((total + weight[j]))
+	done
 	MENU_STOPPED=0
 	mkdir -p "$(dirname "${log}")" || return 1
 	# The run gets its own session. Ctrl-C then reaches only the menu, which
@@ -254,18 +300,23 @@ menu_run_bg() {
 				while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
 			done
 			text=""
+			before=0
 			for ((j = 0; j < n; j++)); do
 				if [ "${j}" -lt "${i}" ]; then
 					text+="$(printf '  %-9s%-14s%s' done "${stages[j]}" "$(menu_time $((began[j + 1] - began[j])))")\n"
+					before=$((before + weight[j]))
 				elif [ "${j}" = "${i}" ]; then
-					text+="$(printf '  %-9s%-14s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))")\n"
+					hint=""
+					[ -z "${est[j]}" ] || [ "${est[j]}" -lt 20 ] || hint="   (last time: $(menu_time "${est[j]}"))"
+					text+="$(printf '  %-9s%-14s%s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))" "${hint}")\n"
+					pct=$(((before * 1000 + weight[j] * $(menu_stage_part $((now - began[j])) "${est[j]:-0}")) / (total * 10)))
 				else
 					text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
 				fi
 			done
 			last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
 			printf 'XXX\n%d\n%b\n  %s\n\n  To stop: press Esc, or click anywhere.\nXXX\n' \
-				$((i * 100 / n)) "${text}" "${last}" >&"${gfd}" 2>/dev/null || break
+				"${pct}" "${text}" "${last}" >&"${gfd}" 2>/dev/null || break
 			# Wait one second. A key or a mouse click ends the wait and asks to stop.
 			if IFS= read -rsn1 -t 1 key < /dev/tty; then
 				while IFS= read -rsn1 -t 0.05 key < /dev/tty; do :; done
@@ -289,6 +340,11 @@ menu_run_bg() {
 	trap 'exit 130' INT
 	MENU_TIME="$(menu_time $((SECONDS - start)))"
 	wait "${pid}"
+	rc=$?
+	# Remember the stages that finished, for the bar of the next run.
+	for ((j = 0; j < i; j++)); do menu_time_set "${stages[j]}" $((began[j + 1] - began[j])); done
+	[ "${rc}" != 0 ] || [ "${MENU_STOPPED}" = 1 ] || menu_time_set "${stages[i]}" $((SECONDS - began[i]))
+	return "${rc}"
 }
 
 # Tell the user how a background run ended. On failure, offer the log.

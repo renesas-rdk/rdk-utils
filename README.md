@@ -49,7 +49,8 @@ you are new to the repository.
 
 - Every task says what it does, shows the equivalent `./build.sh` command and
   asks before it runs.
-- A build shows its steps with their times. Press Esc, or click, to stop it.
+- A build shows its steps with their times and a progress bar. The bar goes
+  by the time each step took in the last run. Press Esc, or click, to stop it.
 - "Run again" starts the last build command again at once.
 - "Put the build on a board" asks for `<user>@<ip>` and the password, and
   tries the login and sudo before it copies anything.
