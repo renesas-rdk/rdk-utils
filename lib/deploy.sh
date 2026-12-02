@@ -1,16 +1,17 @@
 # shellcheck shell=bash
-# The 'deploy' target: what is built, in the board rootfs layout, in DEPLOY_DIR:
-#   boot/Image, boot/dtb/<DEPLOY_DTBS>   (DEPLOY_IMAGE=1)
+# The 'deploy' target collects what is built in DEPLOY_DIR, in the layout of
+# the board's rootfs:
+#   boot/Image, boot/dtb/<DEPLOY_DTBS>   with DEPLOY_IMAGE=1
 #   usr/lib/modules/<release>/, the rest of the staged usr/ tree
 #   files added by deploy_<target> and hook_deploy, deploy-info.txt
-# Kernel and modules only if built for the requested variant; anything not built
-# is skipped with a warning.
+# It takes the kernel and the modules only if they are built for the requested
+# variant. It skips anything that is not built, with a warning.
 
 DEPLOY_MARKER="deploy-info.txt"
 
 deploy_skip() { echo "Skip: $*" >&2; }
 
-# Copy what <target>'s deploy_<target> hook adds, if the target has one.
+# Run the deploy_<target> hook of <target>, if the target has one.
 deploy_run_hook() {
 	local t="$1" dest="$2" rel="$3" file="${BOARD_DIR}/targets/$1.sh" fn
 	[ -f "${file}" ] || return 0
@@ -38,7 +39,8 @@ target_deploy() {
 	else
 		kernel_setup
 		rel="$(kernel_release)"
-		# '#<n>': the first "Linux version" string is a prefix without the build number.
+		# Match on '#<n>' because the first "Linux version" string is a prefix
+		# without the build number.
 		banner_line="$(strings "${image}" | grep -m1 '^Linux version .* #[0-9]')"
 		config_rt=0; grep -q '^CONFIG_PREEMPT_RT=y' "${kbuild}/.config" && config_rt=1
 		image_rt=0; case "${banner_line}" in *PREEMPT_RT*) image_rt=1 ;; esac
@@ -80,7 +82,7 @@ target_deploy() {
 		deploy_skip "modules: they go with the kernel"
 	fi
 
-	# Recreated on every run: it only ever holds what is built now.
+	# Recreate the tree on every run, so it holds only what is built now.
 	if [ -e "${dest}" ]; then
 		[ -f "${dest}/${DEPLOY_MARKER}" ] ||
 			die "${dest} exists and was not made by deploy; remove it yourself"
@@ -105,11 +107,11 @@ target_deploy() {
 		install -d "${dest}/usr/lib/modules" || exit 1
 		cp -a "${modsrc}" "${dest}/usr/lib/modules/" || exit 1
 		rm -f "${dest}/usr/lib/modules/${rel}/build" "${dest}/usr/lib/modules/${rel}/source"
-		# firmware, modprobe.d, headers...; not the other releases' modules.
+		# Firmware, modprobe.d and headers, but not the modules of other releases.
 		( cd "${KERNEL_MODULES_OUTPUT_DIR}" &&
 		  find usr -path usr/lib/modules -prune -o -type f -print0 |
 			cpio -0 -pdm --quiet "${dest}" ) || exit 1
-		# As the distro kernel package: no debug info on the board.
+		# Like the distro kernel package, put no debug info on the board.
 		if [ "${DEPLOY_STRIP:-1}" = 1 ]; then
 			find "${dest}/usr/lib/modules/${rel}" -name '*.ko' \
 				-exec "${CROSS_COMPILE}strip" --strip-debug {} + || exit 1
@@ -122,7 +124,8 @@ target_deploy() {
 	if declare -F hook_deploy >/dev/null; then
 		hook_deploy "${dest}" "${rel}" || die "hook_deploy failed"
 	fi
-	# Not group/world-writable on the board, whatever the build host's umask.
+	# Not writable by group or others on the board, whatever the umask of the
+	# build host is.
 	chmod -R go-w "${dest}" || exit 1
 
 	if [ "${kernel_ok}" = 0 ] && [ -z "$(ls -A "${dest}/boot")" ]; then

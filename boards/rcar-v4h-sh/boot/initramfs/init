@@ -3,14 +3,14 @@
 # Init script for the R-Car V4H Sparrow Hawk initramfs, equivalent to the one
 # meta-sparrow-hawk installs from recipes-core/images/files/init.
 #
-# It exists for one reason: CONFIG_PCIE_RCAR_GEN4_HOST=m. The PCIe controller
-# driver is a module living in the rootfs, but the rootfs is behind PCIe when
-# it sits on NVMe. This breaks that loop - load the driver here, wait for the
-# root block device to show up, then hand over to the real init.
+# The kernel has CONFIG_PCIE_RCAR_GEN4_HOST=m, so the PCIe controller driver
+# is a module in the rootfs. A rootfs on NVMe is behind PCIe and cannot be
+# mounted without that driver. This script loads the driver, waits for the
+# root block device, then hands over to the real init.
 #
-# The module is loaded with insmod from a fixed path instead of modprobe: it
-# has no dependencies of its own, so there is no need for depmod, and the
-# initramfs does not have to know the kernel release string.
+# It loads the module with insmod from a fixed path instead of modprobe. The
+# module has no dependencies, so depmod is not needed and the initramfs does
+# not have to know the kernel release string.
 
 MODULE=/pcie-rcar-gen4.ko
 TIMEOUT=30
@@ -21,8 +21,8 @@ mount -t devtmpfs devtmpfs /dev
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts
 
-# Fail loudly. A silent failure here ends as "Attempted to kill init", which
-# says nothing about what actually went wrong.
+# Print the reason before failing. A silent failure here ends as "Attempted
+# to kill init", which does not say what went wrong.
 rescue() {
 	echo ""
 	echo "initramfs: ERROR: $1"

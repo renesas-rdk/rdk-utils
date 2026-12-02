@@ -18,9 +18,10 @@
 #   -h        help
 #
 # Without -k, each run checks out U-Boot and TF-A and applies the patches
-# in u-boot/ and trusted-firmware-a/. If a tree in WORK_DIR has changes
-# made after it was patched, the script stops instead of deleting them:
-# turn them into a patch (see the message), rebuild with -k, or pass -F.
+# in ../patches/u-boot/ and ../patches/trusted-firmware-a/. If a tree in
+# WORK_DIR has changes made after it was patched, the script stops instead of
+# deleting them. Then turn them into a patch as the message describes, rebuild
+# with -k, or pass -F.
 #
 # Options (default: RZ_SRAM_REGION_ACCESS RZ_REMOTEPROC):
 #   RZ_SRAM_REGION_ACCESS  TF-A ENABLE_SRAM_REGION_ACCESS_MCPU=1
@@ -45,7 +46,7 @@
 #   TFA_REV        TF-A commit                    (default: ../board.conf)
 #   UBOOT_URL      U-Boot git URL or local mirror (default: ../board.conf)
 #   UBOOT_REV      U-Boot commit                  (default: ../board.conf)
-#   GIT_SHALLOW    1 (default): fetch only the pinned commits; 0: full history
+#   GIT_SHALLOW    1, the default, fetches only the pinned commits. 0 fetches the full history
 #   JOBS           parallel make jobs (default: nproc)
 #
 # Host requirements: git, make, gcc, objcopy, OpenSSL headers (libssl-dev,
@@ -63,7 +64,7 @@ OUT_DIR=$(realpath -m "${OUT_DIR:-${SCRIPT_DIR}/out}")
 JOBS=${JOBS:-$(nproc)}
 GIT_SHALLOW=${GIT_SHALLOW:-1}
 
-# The sources are pinned in ../board.conf; the environment wins.
+# ../board.conf pins the sources. The environment wins over it.
 conf() { (. "${SCRIPT_DIR}/../board.conf" && printf '%s' "${!1}"); }
 TFA_URL=${TFA_URL:-$(conf TFA_URL)}
 TFA_REV=${TFA_REV:-$(conf TFA_REV)}
@@ -137,8 +138,8 @@ check_features() {
 	return 0
 }
 
-# Clone (once) and check out a clean tree at the given revision.
-# GIT_SHALLOW=1: only that commit is fetched; 0: full history.
+# Clone once, then check out a clean tree at the given revision.
+# GIT_SHALLOW=1 fetches only that commit, 0 the full history.
 checkout() {
 	local url=$1 rev=$2 dir=$3
 	if [ ! -d "${dir}/.git" ]; then
@@ -357,7 +358,7 @@ build_board() {
 	log "[${machine}] TF-A: $(src_step "${TFA_REV}")"
 	prepare_tree trusted-firmware-a "${TFA_URL}" "${TFA_REV}" "${tfa}"
 
-	# Only now that the sources are ready: replace the previous output
+	# The sources are ready, so the previous output can be replaced now
 	rm -rf "${out}" && mkdir -p "${out}"
 
 	log "[${machine}] U-Boot: build ${machine}_defconfig"

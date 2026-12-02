@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# uvcs_drv.ko: UVCS video codec driver, from the Renesas UVCS kernel package
-# (proprietary, see vendor/README.md; UVCS_TAR=<path> to use another copy).
+# uvcs_drv.ko is the UVCS video codec driver. It builds from the proprietary
+# Renesas UVCS kernel package that vendor/README.md describes. UVCS_TAR=<path>
+# uses another copy.
 UVCS_TAR="${UVCS_TAR:-${BOARD_DIR}/vendor/uvcs_kernel_package_v4.3.4.0.tar.bz2}"
 MOD_SRC=tar
 MOD_URL="${UVCS_URL:-file://${UVCS_TAR}}"

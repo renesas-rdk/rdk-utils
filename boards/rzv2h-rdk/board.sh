@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # RZ/V2H RDK hooks, sourced after board.conf.
 
-# The U-Boot environment the IPL imports from /boot; in the remoteproc IPL
-# mode (default) it enables the remoteproc overlay.
+# The U-Boot environment that the IPL imports from /boot. In the remoteproc
+# IPL mode, which is the default, it enables the remoteproc overlay.
 hook_deploy() {
 	local dest="$1" rel="$2" m
 

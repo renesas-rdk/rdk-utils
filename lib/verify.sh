@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# The 'verify' target: checks, without a board, that DEPLOY_DIR holds a
-# consistent build for the requested variant. Board checks come from
-# hook_verify <deploy_dir> <release> <want_rt> in board.sh, using verify_ok,
-# verify_fail, verify_note, verify_section and verify_kernel_image.
+# The 'verify' target checks, without a board, that DEPLOY_DIR holds a
+# consistent build for the requested variant. A board adds its own checks in
+# hook_verify <deploy_dir> <release> <want_rt> in board.sh. They report with
+# verify_ok, verify_fail, verify_note, verify_section and verify_kernel_image.
 
 VERIFY_PASS=0
 VERIFY_FAIL=0
@@ -12,7 +12,7 @@ verify_fail()    { echo "  FAIL  $*"; VERIFY_FAIL=$((VERIFY_FAIL + 1)); }
 verify_note()    { echo "        $*"; }
 verify_section() { echo; echo "$*"; }
 
-# Field of deploy-info.txt ("key: value").
+# A field of deploy-info.txt, whose lines are "key: value".
 deploy_info() {
 	sed -n "s/^$1: *//p" "${DEPLOY_DIR}/${DEPLOY_MARKER}" 2>/dev/null
 }
@@ -24,12 +24,13 @@ variant_is_rt() {
 	[ "${#frags[@]}" -gt 0 ] && grep -qs '^CONFIG_PREEMPT_RT=y' "${frags[@]}"
 }
 
-# verify_kernel_image <Image> <label> <release> <want_rt>: arm64 header, release,
-# PREEMPT_RT, and identical to the kernel tree's Image (not stale).
+# verify_kernel_image <Image> <label> <release> <want_rt> checks the arm64
+# header, the release and PREEMPT_RT. It also checks that the Image is the one
+# in the kernel tree, so a stale copy fails.
 verify_kernel_image() {
 	local img="$1" label="$2" rel="$3" want_rt="$4" banner_line image_rt tree="${KERNEL_DIR}/arch/${ARCH}/boot/Image"
 
-	# arm64 Image header: "ARM\x64" at offset 56.
+	# The arm64 Image header has "ARM\x64" at offset 56.
 	if [ "$(dd if="${img}" bs=1 skip=56 count=4 2>/dev/null)" = ARMd ]; then
 		verify_ok "${label} is an arm64 kernel ($(stat -c%s "${img}") bytes)"
 	else

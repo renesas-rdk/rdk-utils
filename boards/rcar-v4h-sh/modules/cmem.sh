@@ -5,7 +5,8 @@ MOD_URL=https://github.com/renesas-rcar/cmem.git
 MOD_REV=e67f473cddb089f71abead8bf18f618d42f515da
 MOD_INSTALL_DIR=updates
 
-# cmemdrv reserved size, "options cmemdrv bsize=..." (0x1f000000 when RGID_ON=1).
+# The size cmemdrv reserves, written as "options cmemdrv bsize=...". Use
+# 0x1f000000 when RGID_ON=1.
 CMEM_BSIZE="${CMEM_BSIZE:-0x20000000}"
 
 mod_install_extra() {

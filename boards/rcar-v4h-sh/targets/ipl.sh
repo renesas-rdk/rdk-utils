@@ -1,7 +1,8 @@
 # shellcheck shell=bash
-# IPL burning package: flash.bin (uboot target) plus the flash writer, PCIe
-# firmware, licences and the tools (ipl/) that write them to the QSPI flash over
-# the serial console, on Linux or Windows. Build only: nothing is written.
+# The IPL burning package. It holds flash.bin from the uboot target, the flash
+# writer, the PCIe firmware, the licences, and the tools from ipl/ that write
+# them to the QSPI flash over the serial console, on Linux or Windows. This
+# target only builds the package and writes nothing to a board.
 
 ipl_package() {
 	local out="${IPL_OUTPUT_DIR}" ipl="${BOARD_DIR}/ipl" flash="${UBOOT_OUTPUT_DIR}/flash.bin" f fw lic py pip size
@@ -31,7 +32,8 @@ ipl_package() {
 		install -m 644 "${ipl}/License/generic_GPL-2.0-or-later" "${out}/License/u-boot_licenses/" || exit 1
 	printf 'LICENSE: GPL-2.0-or-later\nPR: r0\nPV: %s\n' "${UBOOT_PV}" > "${out}/License/u-boot_licenses/recipeinfo"
 
-	# run.bat installs pip (and pyserial) into the embedded Python: needs "import site".
+	# run.bat installs pip and pyserial into the embedded Python, which needs
+	# "import site" for that.
 	unzip -qo "${py}" -d "${out}/python-embed-amd64" || die "cannot unpack ${py}"
 	sed -i -e 's/.*import site/import site/' "${out}"/python-embed-amd64/*._pth
 	install -m 644 "${pip}" "${out}/python-embed-amd64/get-pip.py" || exit 1
@@ -48,7 +50,7 @@ target_ipl() {
 			run_target uboot all || exit 1
 			ipl_package
 			;;
-		# The package only; 'uboot clean' cleans the U-Boot build.
+		# Remove only the package. 'uboot clean' cleans the U-Boot build.
 		clean)
 			if [ -d "${IPL_OUTPUT_DIR}" ]; then
 				echo "Removing ${IPL_OUTPUT_DIR}"

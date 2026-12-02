@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# Shared helpers: messages, paths, downloads, patches and git sources.
-# Sourced by build.sh; every function is usable from boards/<board>/targets/*.sh
-# and boards/<board>/modules/*.sh.
+# Shared helpers for messages, paths, downloads, patches and git sources.
+# build.sh sources this file. boards/<board>/targets/*.sh and
+# boards/<board>/modules/*.sh can call every function in it.
 
 log()  { echo "==> $*"; }
 info() { echo "    $*"; }
@@ -20,8 +20,9 @@ abspath() { realpath -m -- "$1"; }
 
 jobs_count() { echo "${JOBS:-$(nproc)}"; }
 
-# Download <url> into DOWNLOAD_DIR as <name>, check its sha256 (the pin), echo
-# the path. file:// URLs are copied (proprietary tarballs in vendor/).
+# Download <url> into DOWNLOAD_DIR as <name>, check it against the pinned
+# sha256 and echo the path. A file:// URL is copied, which is how the
+# proprietary tarballs in vendor/ get there.
 fetch_file() {
 	local url="$1" sha="$2" name="${3:-}" out got
 
@@ -54,7 +55,8 @@ fetch_file() {
 	echo "${out}"
 }
 
-# Apply <patch dir>/series to <dir> in series order (not alphabetical).
+# Apply the patches of <patch dir> to <dir> in the order of its series file,
+# not in alphabetical order.
 apply_series() {
 	local pdir="$1" dir="$2" strip="${3:-1}" p
 
@@ -73,7 +75,8 @@ apply_series() {
 #-----------------------------------------------------------------------------
 # Git sources
 #-----------------------------------------------------------------------------
-# GIT_SHALLOW=1 (default): only the pinned commit; 0: full history.
+# GIT_SHALLOW=1, the default, fetches only the pinned commit. 0 fetches the
+# full history.
 
 git_unshallow() {
 	local dir="$1"
@@ -84,7 +87,7 @@ git_unshallow() {
 	git -C "${dir}" fetch -q --unshallow --tags origin
 }
 
-# Make commit <rev> (full SHA) available in <dir>.
+# Make commit <rev>, a full SHA, available in <dir>.
 git_fetch_rev() {
 	local dir="$1" rev="$2"
 
@@ -98,13 +101,14 @@ git_fetch_rev() {
 	fi
 }
 
-# Changes to tracked files; untracked build output does not count.
+# True when tracked files have changes. Untracked build output does not count.
 git_is_dirty() {
 	[ -n "$(git -C "$1" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
 
-# Make <dir> a checkout of <url> at <rev> (or <branch> tip if <rev> is empty),
-# cloning if missing. Never moves a clone with local changes: stops instead.
+# Make <dir> a checkout of <url> at <rev>, or at the tip of <branch> if <rev>
+# is empty. Clone it if it is missing. A clone with local changes is never
+# moved to another commit. The function stops instead.
 git_ensure_rev() {
 	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" have origin
 
@@ -134,10 +138,10 @@ git_ensure_rev() {
 		fi
 	fi
 
-	# Pinning nothing means building the tree as it is: never pull or reset.
+	# Pinning nothing means building the tree as it is, so never pull or reset.
 	[ -n "${rev}" ] || { git_unshallow "${dir}"; return; }
 
-	# The URL changed since the clone (a fork moved): repoint origin.
+	# The URL changed since the clone, for example when a fork moved. Repoint origin.
 	origin="$(git -C "${dir}" remote get-url origin 2>/dev/null)"
 	if [ -n "${url}" ] && [ "${origin}" != "${url}" ]; then
 		echo "${label}: origin was ${origin:-unset}, repointing to ${url}"
@@ -155,7 +159,7 @@ git_ensure_rev() {
 		echo "Error: ${label} in ${dir} has local changes and is at" >&2
 		echo "       ${have}, not at the pinned ${rev}." >&2
 		echo "       Nothing was changed. Either commit or stash your changes, or build" >&2
-		echo "       the tree as it is with an empty pin, e.g. KERNEL_REV= ./build.sh ..." >&2
+		echo "       the tree as it is with an empty pin, as in KERNEL_REV= ./build.sh ..." >&2
 		return 1
 	fi
 	git_fetch_rev "${dir}" "${rev}" || return 1

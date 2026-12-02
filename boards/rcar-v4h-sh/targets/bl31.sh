@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # TF-A BL31 (bl31-sparrow-hawk.{bin,elf,srec}), loaded by every FIT configuration.
 
-# Only the pinned commit by default; GIT_SHALLOW=0 for the full history.
+# Fetches only the pinned commit by default, and the full history with
+# GIT_SHALLOW=0.
 bl31_fetch() {
 	git_ensure_rev "${TFA_SRC_DIR}" "${TFA_URL}" "" "${TFA_SRCREV}" arm-trusted-firmware
 }
@@ -14,7 +15,7 @@ bl31_build() {
 	[ -z "${TFA_PV:-}" ] || opt+=(BUILD_STRING="${TFA_PV}")
 
 	(
-		# TF-A sets up its own flags; host flags or a host CC break the build.
+		# TF-A sets up its own flags. Host flags or a host CC break the build.
 		unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS AS LD CC
 		[ -z "${TFA_CC_FLAGS}" ] || export CC="${CROSS_COMPILE}gcc ${TFA_CC_FLAGS}"
 		echo "Compiler: ${CC:-${CROSS_COMPILE}gcc}"

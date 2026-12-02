@@ -1,11 +1,11 @@
 # shellcheck shell=bash
-# doctor: report every missing host tool at once; non-zero if any is missing.
-# On a terminal it then offers to install the missing packages.
+# doctor reports every missing host tool at once and returns non-zero if any
+# is missing. On a terminal it then offers to install the missing packages.
 
 # Packages the last cmd_doctor found missing.
 DOCTOR_PKGS=()
 
-# Debian/Ubuntu package that provides a tool, for the install hint.
+# The Debian or Ubuntu package that provides a tool, for the install hint.
 declare -gA DOCTOR_PKG=(
 	[make]=make [gcc]=gcc [bc]=bc [bison]=bison [flex]=flex [perl]=perl [git]=git
 	[curl]=curl [tar]=tar [bzip2]=bzip2 [xz]=xz-utils [gzip]=gzip [patch]=patch
@@ -20,13 +20,15 @@ DOCTOR_TOOLS=(git make gcc bc bison flex perl curl tar bzip2 xz gzip patch cpio
 
 doctor_has() {
 	command -v "$1" >/dev/null 2>&1 && return 0
-	# depmod and friends live in /usr/sbin, which is not on a non-root PATH everywhere.
+	# depmod and similar tools are in /usr/sbin, which is not on the PATH of
+	# every non-root user.
 	[ -x "/usr/sbin/$1" ] || [ -x "/sbin/$1" ]
 }
 
 doctor_header() { echo "#include <$1>" | gcc -E -x c - >/dev/null 2>&1; }
 
-# doctor [board]: shared tools plus CROSS_COMPILE and HOST_TOOLS of the board(s).
+# doctor [board] checks the shared tools, and CROSS_COMPILE and HOST_TOOLS of
+# the board. Without a board it checks every board.
 cmd_doctor() {
 	local boards=() b t h missing=() pkgs=() tools=() headers=() avail
 	if [ -n "${1:-}" ]; then
@@ -113,7 +115,7 @@ cmd_doctor() {
 }
 
 # Show the packages in DOCTOR_PKGS and install them once the user agrees.
-# Asks only on a terminal; -y/--yes (ASSUME_YES=1) installs without asking.
+# It asks only on a terminal. -y or --yes (ASSUME_YES=1) installs without asking.
 doctor_install() {
 	local cmd answer
 	[ "${#DOCTOR_PKGS[@]}" -gt 0 ] || return 1
@@ -137,8 +139,8 @@ doctor_install() {
 	"${cmd[@]}"
 }
 
-# doctor_ensure [--brief] [board]: check, offer to install what is missing, check
-# again. --brief prints only the missing items.
+# doctor_ensure [--brief] [board] checks, offers to install what is missing,
+# then checks again. --brief prints only the missing items.
 doctor_ensure() {
 	local brief=0 report rc
 	[ "${1:-}" = --brief ] && { brief=1; shift; }

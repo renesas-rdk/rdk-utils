@@ -1,24 +1,26 @@
 # shellcheck shell=bash
-# Interactive menu (dialog), organised by task for someone new to the repo.
-# No build logic: every entry assembles a build.sh command, shows it, runs it
-# behind a progress bar (output in workspace/<board>/logs/) and comes back.
-# Remembered between runs in workspace/.last (readable by its owner only):
-# board and, per board, kernel type, options, board address, the reboot answer
-# and, only when the user agrees, the password. MENU_DRY_RUN=1 prints instead of
-# running.
+# The interactive menu, drawn with dialog and organised by task for someone
+# new to the repository. It has no build logic. Every entry assembles a
+# build.sh command, shows it, runs it behind a progress bar and comes back.
+# The output of the run goes to workspace/<board>/logs/.
 #
-# Layout: every dialog is MENU_W wide and as high as its text. Text is folded
-# here, at word boundaries, so dialog never breaks a line itself; fields are
-# "Label:" in a MENU_KW column; paths are shown relative to the repository,
+# workspace/.last, readable by its owner only, remembers the answers between
+# runs. It holds the board and, per board, the kernel type, the options, the
+# board address and the reboot answer. It holds the password only when the
+# user agrees. MENU_DRY_RUN=1 prints the commands instead of running them.
+#
+# Every dialog is MENU_W wide and as high as its text. This file folds the
+# text at word boundaries, so dialog never breaks a line itself. A field is a
+# "Label:" in a column MENU_KW wide. Paths are relative to the repository,
 # which the line above the dialog names.
 
 MENU_LAST="${RDK_ROOT}/workspace/.last"
-# Arguments appended after --variant (install: --reboot).
+# Arguments appended after --variant, such as --reboot for install.
 MENU_EXTRA=()
 
 # menu_command <board> <target> <sub> <variant> [VAR=value...]
 # Set MENU_ENV, MENU_ARGS and MENU_LINE, the equivalent command line, and print
-# it. Empty <sub> or <variant> are left out; SSHPASS is not shown.
+# it. An empty <sub> or <variant> is left out, and SSHPASS is not shown.
 menu_command() {
 	local board="$1" target="$2" sub="$3" variant="$4" a line=""
 	shift 4
@@ -64,11 +66,11 @@ menu_last_del() {
 MENU_W=76
 MENU_KW=14
 
-# The menu lives on the terminal's alternate screen, so the shell's own screen
-# and scrollback are as they were when it ends. dialog alone would switch
-# back between two boxes, or (its default in an xterm) draw on the shell's
-# screen; it gets a terminal description without the two switch sequences
-# (MENU_TI) and the menu switches itself.
+# The menu uses the terminal's alternate screen, so the shell's own screen and
+# scrollback are unchanged when the menu ends. dialog on its own would switch
+# back between two boxes or, as it does by default in an xterm, draw on the
+# shell's screen. So dialog gets a terminal description without the two switch
+# sequences, in MENU_TI, and the menu switches screens itself.
 menu_screen() {
 	MENU_TI="$(mktemp -d 2>/dev/null)" || MENU_TI=""
 	[ -n "${MENU_TI}" ] || return 0
@@ -88,19 +90,20 @@ menu_dialog() {
 	fi
 }
 
-# dialog with its answer on stdout. MENU_TITLE names the screen. The text is
-# shown as it is passed: line breaks and runs of spaces are kept.
+# Run dialog with its answer on stdout. MENU_TITLE names the screen. dialog
+# shows the text as passed and keeps line breaks and runs of spaces.
 menu_dlg() {
 	menu_dialog --title " ${MENU_TITLE:-rdk-utils} " --backtitle "rdk-utils in ${RDK_ROOT}   (keys or mouse)" \
 		--cr-wrap --no-collapse "$@" 3>&1 1>&2 2>&3
 }
 
-# Back to the shell's screen. Without the alternate screen, dialog drew its
-# backdrop there: erase it from the home position with the colours reset
-# ("erase display" alone leaves coloured blank lines behind in terminals
-# that scroll the screen away instead, such as xterm.js).
+# Go back to the shell's screen. Without the alternate screen, dialog drew its
+# backdrop there, so erase it from the home position with the colours reset.
+# "Erase display" alone leaves coloured blank lines behind in terminals that
+# scroll the screen away instead, such as xterm.js.
 menu_clear() {
-	# Also when dialog was interrupted: mouse reporting off, tty as it was.
+	# This also runs after an interrupted dialog, so turn mouse reporting off and
+	# restore the tty settings.
 	printf '\033[?1000l\033[?1006l\033[0m'
 	if [ -n "${MENU_TI:-}" ]; then
 		printf '\033[?1049l'
@@ -110,7 +113,7 @@ menu_clear() {
 	[ -z "${MENU_STTY:-}" ] || stty "${MENU_STTY}" 2>/dev/null
 }
 
-# <path> relative to the repository when it is below it.
+# Print <path> relative to the repository when it is inside it.
 menu_path() {
 	case "$1" in
 		"${RDK_ROOT}"/*) echo "${1#"${RDK_ROOT}"/}" ;;
@@ -118,7 +121,7 @@ menu_path() {
 	esac
 }
 
-# menu_kv <label> <value>: one field; a long value continues in its column.
+# menu_kv <label> <value> prints one field. A long value continues in its column.
 menu_kv() {
 	local label="$1:" line
 	while IFS= read -r line; do
@@ -128,8 +131,8 @@ menu_kv() {
 }
 
 # menu_fit <text> <rows around the text> [<list rows>]
-# Fold <text> into MENU_T and size the dialog: MENU_H high, with a list of
-# MENU_N rows. Both shrink to the terminal; the list then scrolls.
+# Fold <text> into MENU_T and size the dialog. It is MENU_H high and has a
+# list of MENU_N rows. Both shrink to fit the terminal, and the list then scrolls.
 menu_fit() {
 	local around="$2" list="${3:-0}" rows lines
 	MENU_T="$(printf '%b' "$1" | fold -s -w $((MENU_W - 6)) | sed 's/ *$//')"
@@ -145,7 +148,7 @@ menu_fit() {
 	fi
 }
 
-# menu_msg <text>, menu_ask <text> [dialog options]: message and yes/no.
+# menu_msg <text> shows a message. menu_ask <text> [dialog options] asks yes or no.
 menu_msg() { menu_fit "$1" 4; menu_dlg --msgbox "${MENU_T}" "${MENU_H}" "${MENU_W}"; }
 menu_ask() {
 	local text="$1"
@@ -200,7 +203,8 @@ declare -gA MENU_SUB_DESC=(
 	[busybox]="Build busybox only"
 )
 
-# Stages of <target> for the progress bar; boot expands to the board's chain.
+# The stages of <target> for the progress bar. boot expands to the board's
+# boot chain targets.
 menu_stages() {
 	local t
 	case "$1" in
@@ -216,11 +220,11 @@ menu_stages() {
 
 menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
 
-# Run the command with its output in <log>, behind a progress screen: every
-# stage with its state and time ("==> <board>: <stage>" in the log starts
-# one), and the last log line, which shows that a long stage is still alive.
-# A key or a mouse click asks whether to stop the run. Sets MENU_TIME and
-# MENU_STOPPED.
+# Run the command behind a progress screen, with its output in <log>. The
+# screen lists every stage with its state and time. A line
+# "==> <board>: <stage>" in the log starts a stage. The screen also shows the
+# last log line, so the user sees that a long stage is still running. A key or
+# a mouse click asks whether to stop the run. Sets MENU_TIME and MENU_STOPPED.
 menu_run_bg() {
 	local log="$1" pid gauge gfd n i=0 j name last now text key ask=0 start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
 	shift
@@ -229,8 +233,8 @@ menu_run_bg() {
 	began[0]="${start}"
 	MENU_STOPPED=0
 	mkdir -p "$(dirname "${log}")" || return 1
-	# In its own session: Ctrl-C reaches the menu only, which asks first, and
-	# the whole run can be stopped as one process group.
+	# The run gets its own session. Ctrl-C then reaches only the menu, which
+	# asks first, and the menu can stop the whole run as one process group.
 	setsid env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > "${log}" 2>&1 < /dev/null &
 	pid=$!
 	trap 'ask=1' INT
@@ -245,7 +249,7 @@ menu_run_bg() {
 			name="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
 			for ((j = i + 1; j < n; j++)); do
 				[ "${stages[j]}" = "${name}" ] || continue
-				# Stages in between ran too quickly to be seen.
+				# The stages in between ran too fast to show.
 				while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
 			done
 			text=""
@@ -261,7 +265,7 @@ menu_run_bg() {
 			last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
 			printf 'XXX\n%d\n%b\n  %s\n\n  To stop: press Esc, or click anywhere.\nXXX\n' \
 				$((i * 100 / n)) "${text}" "${last}" >&"${gfd}" 2>/dev/null || break
-			# A second, cut short by a key or a mouse click: both ask to stop.
+			# Wait one second. A key or a mouse click ends the wait and asks to stop.
 			if IFS= read -rsn1 -t 1 key < /dev/tty; then
 				while IFS= read -rsn1 -t 0.05 key < /dev/tty; do :; done
 				ask=1
@@ -286,7 +290,7 @@ menu_run_bg() {
 	wait "${pid}"
 }
 
-# Tell the user how a background run ended; on failure offer the log.
+# Tell the user how a background run ended. On failure, offer the log.
 menu_result() {
 	local rc="$1" log="$2" step view why text
 	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
@@ -311,7 +315,7 @@ menu_result() {
 		MENU_TITLE="${MENU_TITLE}: finished" menu_msg "${text}"
 		return 0
 	fi
-	# The error itself in full; without one, the end of the log.
+	# Show the error in full. Without an error line, show the end of the log.
 	why="$(grep -a -E '^Error:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
 	[ -n "${why}" ] || why="$(tail -n 6 "${log}" | tr -cd '[:print:]\n')"
 	why="${why//"${RDK_ROOT}/"/}"
@@ -328,11 +332,12 @@ menu_result() {
 	fi
 }
 
-# menu_go <term|bg> <title> <why>: show what will run and why, and run it once
-# confirmed (MENU_NOASK=1: at once). MENU_AGAIN="<target>|<sub>" makes it the
-# command of "Run again". term: in the terminal, for commands that ask questions or draw
-# their own screen. bg: behind a progress bar, output logged under
-# workspace/<board>/logs/.
+# menu_go <term|bg> <title> <why> shows what will run and why, and runs it
+# once the user confirms. MENU_NOASK=1 runs it without asking.
+# MENU_AGAIN="<target>|<sub>" makes it the command of "Run again".
+# term runs the command in the terminal, for commands that ask questions or
+# draw their own screen. bg runs it behind a progress bar and logs the output
+# under workspace/<board>/logs/.
 menu_go() {
 	local mode="$1" why="$3" rc log rule stages=()
 	local MENU_TITLE="$2"
@@ -342,7 +347,7 @@ menu_go() {
 		menu_msg "Dry run, not started.\n\n$(menu_kv Command "${MENU_LINE}")"
 		return 0
 	fi
-	# What "Run again" repeats: target and sub-command.
+	# "Run again" repeats this target and sub-command.
 	[ -z "${MENU_AGAIN:-}" ] || menu_last_set "again.${BOARD}" "${MENU_AGAIN}"
 	if [ "${mode}" = bg ]; then
 		log="${WORKSPACE_DIR}/logs/$(date +%Y%m%d-%H%M%S)-${MENU_ARGS[1]}.log"
@@ -369,7 +374,7 @@ menu_go() {
 	return "${rc}"
 }
 
-# The host tools of <board> are all there; asks to install them if not.
+# True when all host tools of <board> are there. Asks to install them if not.
 menu_tools_ok() {
 	"${RDK_ROOT}/build.sh" --no-menu doctor "$1" > /dev/null 2>&1 < /dev/null && return 0
 	MENU_ENV=() MENU_ARGS=(doctor "$1") MENU_LINE="./build.sh doctor $1"
@@ -379,14 +384,14 @@ menu_tools_ok() {
 	return 1
 }
 
-# Release in the deploy tree, empty when nothing is built.
+# The release in the deploy tree. Empty when nothing is built.
 menu_built() {
 	[ -f "${DEPLOY_DIR}/deploy-info.txt" ] || return 0
 	awk '$1 == "release:" {print $2; exit}' "${DEPLOY_DIR}/deploy-info.txt"
 }
 
-# Kernel type of the deploy tree: check and install act on what is built, not
-# on the setting for the next build.
+# The kernel type of the deploy tree. Check and install act on what is built,
+# not on the setting for the next build.
 menu_built_variant() {
 	[ -f "${DEPLOY_DIR}/deploy-info.txt" ] || return 0
 	awk '$1 == "variant:" && $2 != "none" {print $2; exit}' "${DEPLOY_DIR}/deploy-info.txt"
@@ -404,7 +409,7 @@ menu_pick_variant() {
 	MENU_TITLE="Kernel type" menu_list "Kernel type for the next build" --no-tags --default-item "${1:-none}" --cancel-label "Back" -- "${items[@]}"
 }
 
-# menu_pick_part: target and sub-command of one part; "<target> <sub>" on stdout.
+# menu_pick_part asks for one part and prints "<target> <sub>".
 menu_pick_part() {
 	local items=() t s target subs
 	for t in $(target_names); do
@@ -425,8 +430,8 @@ menu_pick_part() {
 	echo "${target} ${s}"
 }
 
-# Ask where the board is and try the login; set MENU_HOST, MENU_REMOTE and
-# MENU_ENV/MENU_ARGS/MENU_LINE for install.
+# Ask where the board is and try the login. Sets MENU_HOST and MENU_REMOTE,
+# and MENU_ENV, MENU_ARGS and MENU_LINE for install.
 menu_ask_install() {
 	local board="$1" variant="$2" host pass out hint saved first=1 no=() form=()
 	local MENU_TITLE="Put the build on a board"
@@ -452,7 +457,7 @@ menu_ask_install() {
 			menu_msg "\"${host}\" is not an address of a board.\n\nWrite the user name on the board, an @, then the IP address or host name of the board, for example ubuntu@192.168.1.20."
 			continue
 		fi
-		# Login and sudo are tried now, not after the questions and the packing.
+		# Try the login and sudo now, not after the questions and the packing.
 		[ "${MENU_DRY_RUN:-0}" = 1 ] ||
 			menu_dlg --infobox "Checking login and sudo on ${host}..." 3 "${MENU_W}"
 		if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
@@ -464,10 +469,10 @@ menu_ask_install() {
 		fi
 		out="$(printf '%s\n' "${out}" | sed -n 's/^Error: //p' | tail -n 1)"
 		case "${out}" in
-			*"Permission denied"*) hint="The board answers, but refuses the login: check the user name (${host%%@*}) and the password." ;;
+			*"Permission denied"*) hint="The board answers, but refuses the login. Check the user name (${host%%@*}) and the password." ;;
 			*"sudo failed"*)       hint="The login works, but that user cannot become root on the board." ;;
-			*"sshpass"*)           hint="Leave the menu and install it, or log in with an ssh key (empty password)." ;;
-			*)                     hint="No answer from ${host#*@}: check the IP address, the network cable and that the board has booted." ;;
+			*"sshpass"*)           hint="Leave the menu and install it, or leave the password empty to log in with an ssh key." ;;
+			*)                     hint="No answer from ${host#*@}. Check the IP address, the network cable and that the board has booted." ;;
 		esac
 		menu_ask "The board cannot be used yet. Nothing was copied.\n\n${out:-The check failed.}\n\n${hint}" \
 			--yes-label "Try again" --no-label "Back" || return 1
@@ -478,7 +483,7 @@ menu_ask_install() {
 		if [ -z "${pass}" ]; then
 			menu_last_del "pass.${board}"
 		elif [ "${pass}" != "${saved}" ]; then
-			if menu_ask "Login and sudo on ${host} work.\n\nRemember this password for the next time?\n\nIt is then kept on this PC in $(menu_path "${MENU_LAST}"), not encrypted, readable only by you. With \"No\" you type it every time." \
+			if menu_ask "Login and sudo on ${host} work.\n\nRemember this password for the next time?\n\nIt is then kept on this PC in $(menu_path "${MENU_LAST}"). The file is not encrypted and only you can read it. With \"No\" you type it every time." \
 				--defaultno; then
 				menu_last_set "pass.${board}" "${pass}"
 			else
@@ -502,8 +507,8 @@ menu_ask_install() {
 	MENU_EXTRA=()
 }
 
-# Settings of the board menu: board, kernel type, board options. Changes the
-# caller's variant and opt. Returns 10 to switch board.
+# The settings of the board menu, which are the board, the kernel type and the
+# board options. Changes the caller's variant and opt. Returns 10 to switch board.
 menu_settings() {
 	local items pick o name v choices=() many
 	many="$(board_names | wc -l)"
@@ -545,7 +550,7 @@ menu_settings() {
 	done
 }
 
-# Menu of one board. Returns 10 to switch board.
+# The menu of one board. Returns 10 to switch board.
 menu_board() {
 	local board="$1" variant task key=1 items o name v part built text kind mode out
 	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
@@ -559,7 +564,8 @@ menu_board() {
 	variant_names | grep -qx "${variant:-none}" || variant=""
 	for o in "${OPTIONS[@]}"; do
 		name="$(rec_field "${o}" 1)"
-		# Environment, else the remembered choice if the board still has it.
+		# Take the value from the environment, else the remembered choice if the
+		# board still has it.
 		v="$(menu_last_get "opt.${board}.${name}")"
 		case ",$(rec_field "${o}" 4)," in *",${v:-?},"*) ;; *) v="" ;; esac
 		opt["${name}"]="${!name:-${v:-$(rec_field "${o}" 3)}}"
@@ -601,7 +607,7 @@ menu_board() {
 			T   "Check this PC                 install missing tools"
 		)
 
-		# The tags number the entries; they map to tasks below.
+		# The tags number the entries. The map below turns a tag into a task.
 		key="$(MENU_TITLE="rdk-utils: ${board}" menu_list "${text}" --default-item "${key}" --ok-label "Select" \
 			--cancel-label "Exit" -- "${items[@]}")" || return 0
 		task="${tasks[${key}]:-}"
@@ -622,7 +628,7 @@ menu_board() {
 			build)
 				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in ${out}.\n\nThe first run downloads the sources (several GB). The output goes to a log; you see the progress here." && key=2
+				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in ${out}.\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
 				;;
 			install)
 				if [ -z "${built}" ]; then
@@ -631,11 +637,11 @@ menu_board() {
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
+				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first. The files it replaces are saved on the board in ~/rdk-utils-backup/, next to a restore.sh."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"
-				menu_go term "Check this PC" "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing you see the package list and are asked before they are installed."
+				menu_go term "Check this PC" "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing, you see the package list and the menu asks before it installs them."
 				;;
 			verify)
 				menu_command "${board}" verify "" "$(menu_built_variant)" >/dev/null
@@ -657,7 +663,7 @@ menu_board() {
 				;;
 			config)
 				menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
-				menu_go term "Change kernel options" "Open the kernel configuration editor. Later builds keep your changes; \"Rebuild one part > kernel > defconfig\" goes back to the board default."
+				menu_go term "Change kernel options" "Open the kernel configuration editor. Later builds keep your changes. \"Rebuild one part > kernel > defconfig\" goes back to the board default."
 				;;
 			clean)
 				menu_command "${board}" clean "" "" >/dev/null
@@ -670,7 +676,8 @@ menu_board() {
 	done
 }
 
-# The menu needs dialog, which Ubuntu does not install by default: offer it.
+# The menu needs dialog, which Ubuntu does not install by default, so offer
+# to install it.
 menu_need_dialog() {
 	command -v dialog >/dev/null 2>&1 && return 0
 	echo "The menu needs the package 'dialog', which is not installed."
@@ -683,7 +690,8 @@ menu_run() {
 	local board next rc
 
 	menu_need_dialog
-	# Ctrl-C: the board menu (a subshell) decides, this shell cleans up after it.
+	# On Ctrl-C the board menu, a subshell, decides what to do. This shell cleans
+	# up after it.
 	MENU_STTY="$(stty -g 2>/dev/null)"
 	export DIALOGRC="${DIALOGRC:-${RDK_ROOT}/lib/dialogrc}"
 	trap ':' INT
@@ -699,7 +707,7 @@ menu_run() {
 	fi
 	while :; do
 		menu_last_set board "${board}"
-		# A subshell per board: board_load exports that board's paths.
+		# Use one subshell per board, because board_load exports that board's paths.
 		(menu_board "${board}")
 		rc=$?
 		[ "${rc}" = 10 ] || exit "${rc}"

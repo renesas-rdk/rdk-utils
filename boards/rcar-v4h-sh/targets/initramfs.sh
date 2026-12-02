@@ -1,7 +1,8 @@
 # shellcheck shell=bash
-# Early-boot initramfs (uInitramfs.cpio.gz): static busybox, pcie-rcar-gen4.ko
-# from this kernel build (its vermagic must match the fitImage kernel), the PCIe
-# PHY firmware and boot/initramfs/init. Lets the board boot a rootfs behind PCIe.
+# The early-boot initramfs, uInitramfs.cpio.gz. It holds a static busybox,
+# pcie-rcar-gen4.ko from this kernel build, the PCIe PHY firmware and
+# boot/initramfs/init. The module's vermagic must match the fitImage kernel.
+# With it the board can boot a rootfs behind PCIe.
 
 INITRAMFS_BUSYBOX_DIR="${INITRAMFS_SRC_DIR}/busybox"
 INITRAMFS_STAGE_DIR="${INITRAMFS_SRC_DIR}/rootfs"
@@ -22,7 +23,8 @@ initramfs_busybox() {
 	mkdir -p "${bb}" || exit 1
 	tar xf "${tarball}" -C "${bb}" --strip-components=1 || exit 1
 	make -C "${bb}" defconfig >/dev/null || exit 1
-	# Static; tc does not build against current kernel headers and is useless here.
+	# Build it static. tc does not build against current kernel headers and the
+	# initramfs does not need it.
 	sed -i -e 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/' \
 		-e 's/^CONFIG_TC=y/# CONFIG_TC is not set/' "${bb}/.config" || exit 1
 	# busybox' kconfig predates olddefconfig.
@@ -46,7 +48,7 @@ initramfs_stage() {
 	banner "Stage the initramfs tree"
 	rm -rf "${st}"
 	mkdir -p "${st}" || exit 1
-	# Creates the applet links from busybox.links; never runs the arm64 binary.
+	# Create the applet links from busybox.links, without running the arm64 binary.
 	make -C "${INITRAMFS_BUSYBOX_DIR}" CONFIG_PREFIX="${st}" install >/dev/null || exit 1
 	install -d "${st}/proc" "${st}/dev" "${st}/sys" "${st}/mnt" "${st}/usr/lib/firmware" || exit 1
 	# The firmware loader only searches /lib/firmware.

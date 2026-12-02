@@ -1,7 +1,8 @@
 # vendor/
 
-Proprietary packages needed by the build scripts. They are **not** part of this
-repository (ignored by `.gitignore`); download them yourself and put them here.
+The build scripts need these proprietary packages. They are not part of this
+repository, and `.gitignore` ignores them. Download them yourself and put them
+here.
 
 | File | Used by | sha256 |
 |---|---|---|
@@ -37,4 +38,5 @@ a719268bbab3ce13f078158d3ee9b3e7ad1d86c7c04ab8e8ff776e540ecb0738  uvcs_kernel_pa
 SUMS
 ```
 
-Each module file also accepts an explicit path instead: `UVCS_TAR=...`, `MALI_DDK_TAR=...`
+Each module file also accepts a path to its tarball in `UVCS_TAR` or
+`MALI_DDK_TAR`.

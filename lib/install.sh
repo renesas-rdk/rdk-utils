@@ -1,20 +1,23 @@
 # shellcheck shell=bash
-# The 'install' target: copy DEPLOY_DIR onto a running board's rootfs over ssh.
+# The 'install' target copies DEPLOY_DIR onto the rootfs of a running board
+# over ssh.
 #
 #   ./build.sh <board> install <user@host> [--reboot] [--password <pw>]
-#              [--port <n>] [--wait <seconds>] [--dry-run]
+#              [--port <n>] [--wait <seconds>] [--dry-run] [--check]
 #
-# verify must pass first. Paths matching INSTALL_EXCLUDE are not copied.
-# Every file it replaces (and the whole /usr/lib/modules/<release> if it
-# exists) is saved on the board in
-# ~/rdk-utils-backup/<board>-<time>/ with a restore.sh. Password: SSHPASS or
-# --password (never stored); without one, ssh keys and passwordless sudo.
+# verify must pass first. Paths that match INSTALL_EXCLUDE are not copied.
+# On the board, install saves every file it replaces, and the whole
+# /usr/lib/modules/<release> if it exists, in
+# ~/rdk-utils-backup/<board>-<time>/ next to a restore.sh. The password comes
+# from SSHPASS or --password and is never stored. Without a password install
+# uses ssh keys and passwordless sudo.
 
 install_usage() {
 	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run] [--check]"
 }
 
-# Paths on stdin minus those matching an INSTALL_EXCLUDE glob, which go to <file>.
+# Print the paths from stdin that match no INSTALL_EXCLUDE glob. The paths
+# that match one go to <file>.
 install_filter() {
 	local f g
 	: > "$1"
@@ -38,7 +41,7 @@ install_ssh() {
 	fi
 }
 
-# Run a shell command line as root on the board; the sudo password goes on stdin.
+# Run a shell command line as root on the board. The sudo password goes on stdin.
 install_root() {
 	if [ -n "${SSHPASS:-}" ]; then
 		printf '%s\n' "${SSHPASS}" | install_ssh "sudo -S -p '' sh -c $(printf '%q' "$1")"
@@ -47,7 +50,7 @@ install_root() {
 	fi
 }
 
-# Log in and become root, before anything is packed or copied. Sets INSTALL_HOME.
+# Log in and become root before anything is packed or copied. Sets INSTALL_HOME.
 install_access() {
 	local out
 	out="$(install_ssh 'echo "$HOME"; uname -r' </dev/null 2>&1)" ||
@@ -58,9 +61,10 @@ install_access() {
 		die "logged in to ${INSTALL_HOST}, but sudo failed: wrong password, or no passwordless sudo for a key login"
 }
 
-# Script run as root on the board: back up, extract, depmod, check. Arguments:
-# <work dir> <backup dir>. The work dir holds payload.tar, files.txt (paths
-# relative to /), modules.txt (releases) and sha256.txt (absolute paths).
+# The script that runs as root on the board. It backs up, extracts, runs
+# depmod and checks. Its arguments are <work dir> <backup dir>. The work dir
+# holds payload.tar, files.txt with paths relative to /, modules.txt with the
+# releases, and sha256.txt with absolute paths.
 install_remote_script() {
 	cat <<'EOF'
 set -eu
@@ -80,7 +84,7 @@ done < "$W/modules.txt"
 cp "$W/modules.txt" "$B/modules.txt"
 [ -s "$B/old-files.txt" ] && tar -czf "$B/files.tar.gz" -C / -T "$B/old-files.txt"
 cat > "$B/restore.sh" <<'RESTORE'
-# Undo the install: sudo sh restore.sh, then reboot.
+# To undo the install, run sudo sh restore.sh and reboot.
 set -eu
 B="$(cd "$(dirname "$0")" && pwd)"
 cd /
@@ -101,7 +105,7 @@ EOF
 
 install_wait_ssh() {
 	local i=0
-	# Down first, so the old sshd is not taken for the new one.
+	# Wait for the board to go down first, so the old sshd is not taken for the new one.
 	while [ "${i}" -lt 90 ] && install_ssh true </dev/null 2>/dev/null; do sleep 2; i=$((i + 2)); done
 	echo "board went down after ${i}s"
 	i=0
@@ -112,7 +116,7 @@ install_wait_ssh() {
 	return 1
 }
 
-# After a reboot: the running kernel and its modules.
+# After a reboot, check the running kernel and its modules.
 install_check_board() {
 	local rel="$1" now f m loaded rc=0
 	now="$(install_ssh 'uname -r' </dev/null)"
@@ -124,7 +128,7 @@ install_check_board() {
 		return 1
 	fi
 	loaded="$(install_ssh "cat /proc/modules" </dev/null | cut -d' ' -f1)"
-	# What modules-load.d asks for must have loaded.
+	# Every module that modules-load.d names must be loaded.
 	for f in "${DEPLOY_DIR}"/usr/lib/modules-load.d/*.conf; do
 		[ -e "${f}" ] || continue
 		while read -r m; do

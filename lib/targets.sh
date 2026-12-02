@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Target dispatch. A target is either a file boards/<board>/targets/<name>.sh
-# defining target_<name>, which wins, or one of the built-in targets below.
+# Runs targets. A target is a file boards/<board>/targets/<name>.sh that
+# defines target_<name>, or one of the built-in targets below. The file wins.
 
 # run_target <target> [sub] [args...]
 run_target() {
@@ -44,7 +44,7 @@ target_deploy_or_clean() {
 	target_deploy "$1"
 }
 
-# boot: every target of BOOT_TARGETS, in order.
+# boot runs every target of BOOT_TARGETS, in order.
 target_boot() {
 	local sub="${1:-all}" t
 	if [ "${#BOOT_TARGETS[@]}" = 0 ]; then
@@ -56,11 +56,11 @@ target_boot() {
 	done
 }
 
-# all: every target of ALL_TARGETS, in order, stopping at the first failure.
+# all runs every target of ALL_TARGETS, in order, and stops at the first failure.
 target_all() {
 	local t
 	[ -z "${1:-}" ] || [ "$1" = all ] || die "all takes no sub-command"
-	# Fail before hours of building, not at the last target.
+	# A missing host tool fails here, not hours later at the last target.
 	doctor_ensure --brief "${BOARD}" ||
 		die "${BOARD}: host tools missing for 'all' (see ./build.sh doctor ${BOARD}); build single targets meanwhile"
 	for t in "${ALL_TARGETS[@]}"; do
@@ -69,8 +69,8 @@ target_all() {
 	log "${BOARD}: all done. Deploy tree: ${DEPLOY_DIR}"
 }
 
-# clean: 'clean' on every target of ALL_TARGETS, last first. The kernel's .config
-# and the downloaded sources are kept.
+# clean runs 'clean' on every target of ALL_TARGETS, last first. It keeps the
+# kernel's .config and the downloaded sources.
 target_clean() {
 	local i rc=0
 	for ((i = ${#ALL_TARGETS[@]} - 1; i >= 0; i--)); do

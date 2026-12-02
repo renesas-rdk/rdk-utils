@@ -21,8 +21,8 @@ install_pcie_firmware() {
 hook_kernel_installed() {
 	local dest="$1"
 
-	# uio_pdrv_genirq's only OF match entry comes from of_id: without it no
-	# "generic-uio" node binds.
+	# The only OF match entry of uio_pdrv_genirq comes from of_id. Without it
+	# no "generic-uio" node binds.
 	install -d "${dest}/usr/lib/modules-load.d" "${dest}/usr/lib/modprobe.d" || return 1
 	echo "uio_pdrv_genirq" > "${dest}/usr/lib/modules-load.d/uio_pdrv_genirq.conf"
 	echo 'options uio_pdrv_genirq of_id="generic-uio"' > "${dest}/usr/lib/modprobe.d/uio_pdrv_genirq.conf"
@@ -31,13 +31,14 @@ hook_kernel_installed() {
 	install_pcie_firmware "${dest}"
 }
 
-# The settings template U-Boot imports from /boot; install never replaces the
-# board's own (INSTALL_EXCLUDE).
+# The settings template that U-Boot imports from /boot. install never replaces
+# the board's own copy, because INSTALL_EXCLUDE names it.
 hook_deploy() {
 	install -m 644 "${BOARD_DIR}/boot/uEnv.txt" "$1/boot/uEnv.txt"
 }
 
-# Boot-chain directories, under WORKSPACE_DIR unless set in the environment.
+# The boot chain directories. They are under WORKSPACE_DIR unless the
+# environment sets them.
 TFA_SRC_DIR="$(abspath "${TFA_SRC_DIR:-${WORKSPACE_DIR}/arm-trusted-firmware}")"
 TFA_OUTPUT_DIR="$(abspath "${TFA_OUTPUT_DIR:-${TFA_SRC_DIR}/release}")"
 UBOOT_SRC_DIR="$(abspath "${UBOOT_SRC_DIR:-${WORKSPACE_DIR}/u-boot}")"

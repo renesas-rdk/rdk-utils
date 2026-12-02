@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# list, help: generated from boards/*/board.conf.
+# list and help, generated from boards/*/board.conf.
 
 cmd_list() {
 	local b
@@ -38,7 +38,7 @@ $(cmd_list)
 EOF
 }
 
-# help for the loaded board
+# Help for the loaded board.
 board_help() {
 	local t v o m
 	cat <<EOF
@@ -58,7 +58,7 @@ EOF
 	echo "  all runs:  ${ALL_TARGETS[*]}"
 	[ "${#BOOT_TARGETS[@]}" = 0 ] || echo "  boot runs: ${BOOT_TARGETS[*]}"
 	m="$(module_names | tr '\n' ' ')"
-	[ -z "${m}" ] || echo "  modules:   ${m}(e.g. './build.sh ${BOARD} modules all <name>')"
+	[ -z "${m}" ] || echo "  modules:   ${m}(one module: './build.sh ${BOARD} modules all <name>')"
 	echo
 	echo "Kernel variants (--variant):"
 	for v in "${VARIANTS[@]}"; do

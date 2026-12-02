@@ -1,9 +1,10 @@
 # shellcheck shell=bash
-# The 'modules' target: out-of-tree kernel modules, one boards/<board>/modules/<name>.sh
-# per module, built against KERNEL_DIR and installed next to the in-tree modules.
-# See docs/board-reference.md for the module file keys and hooks.
+# The 'modules' target builds the out-of-tree kernel modules. Each module has
+# one file, boards/<board>/modules/<name>.sh. The modules build against
+# KERNEL_DIR and install next to the in-tree modules.
+# docs/board-reference.md lists the keys and hooks of a module file.
 
-# Fail unless the kernel tree has been built far enough to link modules against.
+# Fail unless the kernel tree is built far enough to link modules against it.
 mod_require_kernel() {
 	local had
 	if [ ! -f "${KERNEL_DIR}/Module.symvers" ]; then
@@ -44,7 +45,7 @@ mod_defaults() {
 	MOD_SRC_DIR="${EXT_MODULES_SRC_DIR}/${MOD_NAME}"
 }
 
-# Written after patching, so a failed patch is redone on the next run.
+# The stamp is written after patching, so the next run repeats a failed patch.
 mod_stamp() {
 	case "${MOD_SRC}" in
 		git) echo "${MOD_SRC_DIR}/.git/rdk-patched" ;;
@@ -61,8 +62,8 @@ mod_is_fetched() {
 	[ "${MOD_SRC}" != git ] || [ "$(git -C "${MOD_SRC_DIR}" rev-parse HEAD 2>/dev/null)" = "${pin}" ]
 }
 
-# Check out or extract the pinned source and patch it. Module sources belong to
-# this tool: every fetch resets them.
+# Check out or extract the pinned source and patch it. Module sources belong
+# to this tool, and every fetch resets them.
 mod_fetch() {
 	local tarball
 
@@ -98,7 +99,8 @@ mod_fetch() {
 	mod_pin > "$(mod_stamp)"
 }
 
-# Fetch only when missing or not at the pin, keeping an already patched tree.
+# Fetch only when the source is missing or not at the pin. A tree that is
+# already patched stays as it is.
 mod_ensure_src() {
 	if mod_is_fetched; then
 		echo "${MOD_NAME}: already at $(mod_pin)"
@@ -111,8 +113,8 @@ mod_ensure_src() {
 }
 
 mod_make() {
-	# Several vendor makefiles pick up host CFLAGS and choke on them.
-	# cd, not make -C: vendor makefiles use M=$(PWD).
+	# Several vendor makefiles pick up the host CFLAGS and fail on them.
+	# Use cd instead of make -C, because vendor makefiles use M=$(PWD).
 	( unset CFLAGS CPPFLAGS CXXFLAGS
 	  cd "${MOD_SRC_DIR}/${MOD_BUILD_DIR}" && make "$@" )
 }
@@ -132,7 +134,7 @@ mod_build() {
 	else
 		mod_make -j"${MOD_JOBS}" "${MOD_MAKE_ARGS[@]}" || die "${MOD_NAME}: build failed"
 	fi
-	# Public headers into INCSHARED for the modules built after it.
+	# Install the public headers into INCSHARED for the modules built after this one.
 	if [ "${MOD_MAKE_INSTALL}" = 1 ] && grep -qE '^install:' "${dir}/Makefile" 2>/dev/null; then
 		mod_make install || die "${MOD_NAME}: make install failed"
 	fi
@@ -163,7 +165,7 @@ mod_clean() {
 	mod_make clean || true
 }
 
-# Run <sub> for one module in a subshell: its keys and exports do not leak.
+# Run <sub> for one module in a subshell, so its keys and exports do not leak.
 module_run() {
 	local name="$1" sub="$2" rel="$3" file="${BOARD_DIR}/modules/$1.sh"
 
@@ -171,7 +173,8 @@ module_run() {
 	(
 		MOD_NAME="${name}"
 		mod_defaults
-		# As the Yocto module class: cmem reads KERNEL_SRC, qos KERNELSRC.
+		# The same names as the Yocto module class. cmem reads KERNEL_SRC and qos
+		# reads KERNELSRC.
 		export KERNELSRC="${KERNEL_DIR}" KERNELDIR="${KERNEL_DIR}" KERNEL_SRC="${KERNEL_DIR}"
 		export LDFLAGS="" CP="cp" LOCALVERSION=""
 		# shellcheck disable=SC1090

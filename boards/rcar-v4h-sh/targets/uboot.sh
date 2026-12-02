@@ -1,10 +1,10 @@
 # shellcheck shell=bash
-# U-Boot flash.bin (SPL + U-Boot proper) at UBOOT_SRCREV with patches/u-boot
-# (patches, config fragments, default environment). Build only: nothing is
-# written to the board.
+# U-Boot flash.bin, which is SPL and U-Boot proper, at UBOOT_SRCREV with the
+# patches, config fragments and default environment from patches/u-boot. This
+# target only builds and writes nothing to the board.
 #
-# UBOOT_SRC_DIR is owned by this target: only a new or empty directory, or a
-# clone it marked as its own, is used, and it is reset on every build.
+# This target owns UBOOT_SRC_DIR and resets it on every build. It uses only a
+# new or empty directory, or a clone it marked as its own.
 
 UBOOT_PATCH_DIR="${BOARD_DIR}/patches/u-boot"
 # Where CONFIG_ENV_SOURCE_FILE="sparrowhawk" finds the environment.
@@ -19,7 +19,8 @@ uboot_make() {
 
 is_inside() { case "$1/" in "$2/"*) return 0 ;; esac; return 1; }
 
-# The three directories are emptied or reset: refuse dangerous or overlapping ones.
+# The three directories are emptied or reset, so refuse dangerous or
+# overlapping ones.
 uboot_check_dirs() {
 	local d bad name
 	for name in UBOOT_SRC_DIR UBOOT_BUILD_DIR UBOOT_OUTPUT_DIR; do
@@ -36,7 +37,7 @@ uboot_check_dirs() {
 	done
 }
 
-# Every missing build dependency at once.
+# Report every missing build dependency at once.
 uboot_check_tools() {
 	local missing=() c
 	for c in git make bison flex bc swig python3 python3-config srec_cat "${CROSS_COMPILE}gcc"; do
@@ -57,7 +58,8 @@ uboot_check_tools() {
 	fi
 }
 
-# new (missing or empty), managed (our clone) or foreign.
+# Prints new for a missing or empty directory, managed for a clone of this
+# target, and foreign for anything else.
 uboot_src_state() {
 	if [ ! -e "${UBOOT_SRC_DIR}" ] || { [ -d "${UBOOT_SRC_DIR}" ] && [ -z "$(ls -A "${UBOOT_SRC_DIR}")" ]; }; then
 		echo new
@@ -79,7 +81,7 @@ uboot_reset_tree() {
 	git -C "${UBOOT_SRC_DIR}" clean -qxfd || die "git clean failed"
 }
 
-# Clean checkout of UBOOT_SRCREV, shallow when the server allows it.
+# Make a clean checkout of UBOOT_SRCREV, shallow when the server allows it.
 uboot_fetch() {
 	case "$(uboot_src_state)" in
 		new)
@@ -104,7 +106,7 @@ uboot_build() {
 	uboot_check_tools
 	uboot_fetch
 
-	# Patches as working-tree changes, in series order.
+	# Apply the patches as working-tree changes, in series order.
 	while read -r p || [ -n "${p}" ]; do
 		case "${p}" in ""|\#*) continue ;; esac
 		git -C "${UBOOT_SRC_DIR}" apply "${UBOOT_PATCH_DIR}/${p}" || die "failed to apply ${p}"
@@ -113,7 +115,8 @@ uboot_build() {
 	install -m 644 "${UBOOT_PATCH_DIR}/sparrowhawk.env" "${UBOOT_SRC_DIR}/${UBOOT_ENV_FILE}" || exit 1
 	echo "  env: ${UBOOT_PATCH_DIR}/sparrowhawk.env"
 
-	# Fresh build directory; only one marked as ours is removed.
+	# Start from a fresh build directory. Only a directory this target marked
+	# as its own is removed.
 	if [ -d "${UBOOT_BUILD_DIR}" ] && [ -n "$(ls -A "${UBOOT_BUILD_DIR}")" ]; then
 		[ -f "${UBOOT_BUILD_DIR}/${UBOOT_BUILD_MARK}" ] ||
 			die "${UBOOT_BUILD_DIR} is not empty and was not created by this target"

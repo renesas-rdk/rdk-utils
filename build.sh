@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Single entry point: build the kernel, out-of-tree modules and boot chain of a
-# board described in boards/<board>/. Runs from any directory.
+# The single entry point. It builds the kernel, the out-of-tree modules and the
+# boot chain of a board described in boards/<board>/. It runs from any directory.
 #
 #   ./build.sh <board> [target] [sub_command] [args...] [--variant <name>]
 #   ./build.sh <board> verify | install <user@host> [--reboot] ...
@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
 		-y|--yes)    export ASSUME_YES=1 ;;
 		-h|--help)   args=(help "${args[@]}") ;;
 		--)          shift; args+=("$@"); break ;;
-		# After <board> <target>, other options belong to the target (install).
+		# After <board> <target>, the other options belong to the target, as for install.
 		-*)          [ "${#args[@]}" -ge 2 ] || die "unknown option '$1' (see ./build.sh help)"; args+=("$1") ;;
 		*)           args+=("$1") ;;
 	esac
@@ -38,8 +38,8 @@ while [ $# -gt 0 ]; do
 done
 set -- "${args[@]}"
 
-# The menu only opens when asked to, or with no arguments on a terminal: a build
-# started from a script or CI never waits for input.
+# The menu opens only on request, or without arguments on a terminal, so a
+# build started from a script or CI never waits for input.
 if [ "${menu_mode}" = yes ] || { [ "${menu_mode}" = auto ] && [ $# = 0 ] && [ -t 0 ] && [ -t 1 ]; }; then
 	menu_run
 fi

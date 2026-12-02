@@ -1,9 +1,9 @@
 # shellcheck shell=bash
-# Board discovery and loading: boards/<board>/board.conf plus the path layout
-# every board shares. See docs/board-reference.md for the keys.
+# Finds and loads boards. A board is boards/<board>/board.conf plus the path
+# layout every board shares. docs/board-reference.md lists the keys.
 
 # Built-in targets, with their sub-commands and a default description. A board
-# lists them in TARGETS like any other target; an empty field in its record
+# lists them in TARGETS like any other target. An empty field in its record
 # takes the value from here.
 declare -gA BUILTIN_TARGET_SUBS=(
 	[kernel]="all defconfig menuconfig image dtbs modules install clean distclean reset-src"
@@ -36,7 +36,7 @@ board_names() {
 
 board_exists() { [ -n "$1" ] && [ -f "${RDK_ROOT}/boards/$1/board.conf" ]; }
 
-# Field <n> (1-based) of a "a|b|c" record.
+# Field <n> of a "a|b|c" record, counting from 1.
 rec_field() {
 	local IFS='|' f
 	# shellcheck disable=SC2206
@@ -44,8 +44,9 @@ rec_field() {
 	echo "${f[$(($2 - 1))]:-}"
 }
 
-# Load board <name>: board.conf, the environment on top (an exported variable
-# always wins), the shared path layout, then boards/<name>/board.sh.
+# Load board <name>. Read board.conf, put the environment on top because an
+# exported variable always wins, set the shared path layout, then source
+# boards/<name>/board.sh.
 board_load() {
 	local name="$1" v
 	local -A env_saved=()
@@ -56,7 +57,7 @@ board_load() {
 
 	for v in $(compgen -e); do env_saved["${v}"]="${!v}"; done
 
-	# Defaults a board.conf may leave out.
+	# Defaults for the keys a board.conf may leave out.
 	DESCRIPTION="${name}"
 	ARCH=arm64
 	CROSS_COMPILE=aarch64-linux-gnu-
@@ -120,7 +121,7 @@ target_names() {
 	echo verify
 }
 
-# Sub-commands of <target>, first one is the default.
+# Sub-commands of <target>. The first one is the default.
 target_subs() {
 	local t s
 	for t in "${TARGETS[@]}"; do
@@ -147,8 +148,9 @@ target_desc() {
 #-----------------------------------------------------------------------------
 # Kernel variants
 #-----------------------------------------------------------------------------
-# VARIANTS: "<name>|<CONFIG_LOCALVERSION>|<description>". Fragments:
-# kernel-config/<name>.config, then boards/<board>/kernel-config/<name>.config.
+# A VARIANTS record is "<name>|<CONFIG_LOCALVERSION>|<description>". Its
+# fragments are kernel-config/<name>.config, then
+# boards/<board>/kernel-config/<name>.config.
 
 variant_names() {
 	local v
@@ -173,7 +175,7 @@ variant_fragments() {
 	done
 }
 
-# Check KERNEL_VARIANT (from --variant or the environment) and set
+# Check KERNEL_VARIANT, which comes from --variant or the environment, and set
 # VARIANT_LOCALVERSION.
 variant_resolve() {
 	local rec

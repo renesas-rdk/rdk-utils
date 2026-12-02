@@ -1,8 +1,9 @@
 # Adding a board
 
 A board is one directory, `boards/<board>/`. Nothing in `build.sh` or `lib/`
-changes. Start with the six lines of step 1 and add a file only when the board
-needs it; every key and hook is listed in [board-reference.md](board-reference.md).
+changes. Start with the seven lines of step 1 and add a file only when the
+board needs it. [board-reference.md](board-reference.md) lists every key and
+hook.
 
 ## 1. The smallest board
 
@@ -20,7 +21,8 @@ KERNEL_LOCALVERSION=-my-board               # release becomes <version>-my-board
 DEPLOY_DTBS=("<vendor>/<my-board>*.dtb")    # under arch/arm64/boot/dts/
 ```
 
-That is a complete board: arm64, cross compiler `aarch64-linux-gnu-`.
+That is a complete board. It builds for arm64 with the cross compiler
+`aarch64-linux-gnu-`.
 
 ```bash
 ./build.sh list                 # my-board is listed
@@ -30,13 +32,13 @@ That is a complete board: arm64, cross compiler `aarch64-linux-gnu-`.
 ./build.sh my-board install <user>@<board-ip> --reboot
 ```
 
-The output is `workspace/my-board/deploy/`: `boot/Image`, `boot/dtb/...` and
-`usr/lib/modules/<release>/`. The menu (`./build.sh`) shows the board too.
+The output is `workspace/my-board/deploy/`, with `boot/Image`, `boot/dtb/...`
+and `usr/lib/modules/<release>/`. The menu, `./build.sh` without arguments,
+shows the board too.
 
 ## 2. Add what the board needs
 
-Each block is independent. The two boards in the tree are working examples:
-`rzv2h-rdk` (Image and device trees) and `rcar-v4h-sh` (one fitImage).
+Each block below is independent of the others.
 
 ### An out-of-tree kernel module
 
@@ -49,24 +51,25 @@ MOD_REV=<full commit SHA>
 MOD_BUILD_DIR=drv            # where its Makefile is, default "."
 ```
 
-Patches for it go to `boards/my-board/patches/mydrv/` (`*.patch` plus a
-`series` file naming them in order). With several modules, set the build order
-in `board.conf`: `MODULES=(first second)`.
+Its patches go to `boards/my-board/patches/mydrv/`, as `*.patch` files and a
+`series` file that names them in order. With several modules, set the build
+order in `board.conf` with `MODULES=(first second)`.
 
 ### A PREEMPT_RT kernel
 
-One line in `board.conf`; the config fragment is shared by all boards:
+Add one line to `board.conf`. All boards share the config fragment.
 
 ```bash
 VARIANTS=("preempt-rt|-my-board-rt|PREEMPT_RT kernel")
 ```
 
-`./build.sh my-board --variant preempt-rt` then builds release
+`./build.sh my-board --variant preempt-rt` then builds the release
 `<version>-my-board-rt`.
 
-### A boot file to build (boot script, firmware, U-Boot, ...)
+### A boot file to build
 
-A build step of its own is a target. `boards/my-board/targets/bootscript.sh`:
+A boot script, a firmware or U-Boot needs a build step of its own. Such a step
+is a target. `boards/my-board/targets/bootscript.sh`:
 
 ```bash
 BOOTSCRIPT_OUT="${WORKSPACE_DIR}/bootscript"
@@ -90,8 +93,9 @@ deploy_bootscript() {
 }
 ```
 
-Then name it in `board.conf`. Once `TARGETS` is set it lists every target of
-the board; the built-in ones keep their defaults with empty fields:
+Then name the target in `board.conf`. Once you set `TARGETS`, it must list
+every target of the board. A built-in target keeps its defaults when you leave
+its fields empty.
 
 ```bash
 TARGETS=(
@@ -109,7 +113,7 @@ HOST_TOOLS=(mkimage)             # 'doctor' checks it is installed
 
 ### A ready-made file in the deploy tree
 
-No build step: copy it in `boards/my-board/board.sh`:
+A hook in `boards/my-board/board.sh` copies a file that needs no build step:
 
 ```bash
 hook_deploy() {
@@ -125,7 +129,7 @@ INSTALL_EXCLUDE=("boot/uEnv.txt")
 
 ### A choice in the menu
 
-A variable a target reads, offered under Settings:
+The menu offers this variable under Settings, and a target reads it.
 
 ```bash
 OPTIONS=("MY_RAM|RAM size of the board|8g|8g,16g")
@@ -152,10 +156,11 @@ hook_verify() {
 ./build.sh my-board clean
 ```
 
-Add a `boards/my-board/README.md` (what it builds, what to look out for on
-the board) and a row in the table of the top-level `README.md`.
+Add a `boards/my-board/README.md` that says what the board builds and what to
+look out for on the hardware. Add a row to the table in the top-level
+`README.md`.
 
-Where things go when the board grows:
+A board that grows puts its files here:
 
 ```
 boards/<board>/
@@ -165,7 +170,7 @@ boards/<board>/
   README.md             board page
   modules/<name>.sh     one file per out-of-tree kernel module
   targets/<name>.sh     one file per board-specific target
-  patches/<name>/       series + *.patch: modules, kernel, u-boot, ...
+  patches/<name>/       series and *.patch, for modules, kernel, u-boot
   boot/                 sources of what the board boots from: uEnv.txt,
                         boot script, initramfs init
   ipl/                  what writes the IPL to the board: flash writer, tools

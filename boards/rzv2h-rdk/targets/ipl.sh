@@ -1,17 +1,18 @@
 # shellcheck shell=bash
-# IPL (BL2 + FIP with BL31/U-Boot) for the boards in IPL_BOARDS, built by
-# ipl/build_ipl.sh. TF-A and U-Boot are pinned in board.conf, patches in patches/.
-#   IPL_WORK_DIR       sources (default: workspace/rzv2h-rdk/ipl-work)
-#   IPL_OUT_DIR        output (default: workspace/rzv2h-rdk/ipl-out)
-#   IPL_FEATURES_FILE  multi-OS options file (default: ipl/machine-features.conf)
-#   IPL_FEATURES       the options themselves, overriding the file
+# The IPL for the boards in IPL_BOARDS, which is BL2 and a FIP with BL31 and
+# U-Boot. ipl/build_ipl.sh builds it. board.conf pins TF-A and U-Boot, and
+# their patches are in patches/.
+#   IPL_WORK_DIR       sources, by default workspace/rzv2h-rdk/ipl-work
+#   IPL_OUT_DIR        output, by default workspace/rzv2h-rdk/ipl-out
+#   IPL_FEATURES_FILE  multi-OS options file, by default ipl/machine-features.conf
+#   IPL_FEATURES       the options themselves, which override the file
 
 IPL_WORK_DIR="$(abspath "${IPL_WORK_DIR:-${WORKSPACE_DIR}/ipl-work}")"
 IPL_OUT_DIR="$(abspath "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}")"
 
-# all: check out, patch, build; stops if IPL_WORK_DIR has local changes.
-# keep: rebuild IPL_WORK_DIR as it is. force: discard local changes first.
-# clean: remove IPL_OUT_DIR, the sources are kept.
+# all checks out, patches and builds. It stops if IPL_WORK_DIR has local changes.
+# keep rebuilds IPL_WORK_DIR as it is. force discards local changes first.
+# clean removes IPL_OUT_DIR and keeps the sources.
 target_ipl() {
 	local opts=()
 

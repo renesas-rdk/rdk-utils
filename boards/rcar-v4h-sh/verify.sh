@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # hook_verify for the Sparrow Hawk, sourced by board.sh. Every check here is for
-# a failure the build itself does not report: a stale fitImage, an overlay that
-# no longer applies, an initramfs module of another kernel, a broken IPL.
+# a failure the build itself does not report, such as a stale fitImage, an
+# overlay that no longer applies, an initramfs module of another kernel or a
+# broken IPL.
 
 # Kernel, ramdisk, overlays and BL31 of boot/fitImage.
 rcar_verify_fit() {
@@ -17,7 +18,7 @@ rcar_verify_fit() {
 		return
 	fi
 	verify_ok "boot/fitImage parses ($(stat -c%s "${fit}") bytes)"
-	# boot.cmd boots "#initramfs" when the rootfs is not on eMMC/SD.
+	# boot.cmd boots "#initramfs" when the rootfs is not on eMMC or SD.
 	for n in kernel-1 fdt-1 atf-1 ramdisk-1 script; do
 		grep -q "(${n})" <<<"${listing}" && verify_ok "image node ${n}" || verify_fail "image node ${n} missing"
 	done
@@ -26,7 +27,7 @@ rcar_verify_fit() {
 		verify_fail "only ${n} FIT configurations; overlays are missing"
 
 	tmp="$(mktemp -d)" || return
-	# Image index in the FIT: order of "Image <n> (<node>)" lines.
+	# The image index in the FIT is the order of the "Image <n> (<node>)" lines.
 	idx="$(sed -n 's/^ Image \([0-9]*\) (kernel-1)$/\1/p' <<<"${listing}")"
 	if [ -n "${idx}" ] && dumpimage -T flat_dt -p "${idx}" -o "${tmp}/Image" "${fit}" >/dev/null 2>&1; then
 		verify_kernel_image "${tmp}/Image" "fitImage kernel" "${rel}" "${want_rt}"
@@ -40,7 +41,8 @@ rcar_verify_fit() {
 	rm -rf "${tmp}"
 }
 
-# The initramfs exists to load pcie-rcar-gen4.ko: its vermagic must be this kernel's.
+# The initramfs exists to load pcie-rcar-gen4.ko, so the module's vermagic
+# must be this kernel's.
 rcar_verify_initramfs() {
 	local cpio="$1" rel="$2" tmp="$3" listing f magic
 
@@ -91,7 +93,8 @@ rcar_verify_rootfs_files() {
 	for f in updates/cmemdrv.ko extra/qos.ko extra/pvrsrvkm.ko; do
 		[ -f "${dest}/usr/lib/modules/${rel}/${f}" ] && verify_ok "${f}" || verify_fail "${f} missing (run: ./build.sh ${BOARD} modules)"
 	done
-	# pcie-rcar-gen4 requests it on every probe; not in the distro linux-firmware.
+	# pcie-rcar-gen4 requests it on every probe, and the distro linux-firmware
+	# does not have it.
 	if [ -f "${fw}" ] && [ "$(sha256sum "${fw}" | cut -d' ' -f1)" = "${PCIE_FW_SHA256}" ]; then
 		verify_ok "PCIe PHY firmware (pinned checksum)"
 	else
@@ -109,7 +112,7 @@ rcar_verify_rootfs_files() {
 	done
 }
 
-# The IPL package is not deployed; checked when it is built.
+# The IPL package is not deployed. It is checked when it is built.
 rcar_verify_ipl() {
 	local out="${IPL_OUTPUT_DIR}" flash="${IPL_OUTPUT_DIR}/flash.bin" f missing=0 size tmp listing n v d fw
 
@@ -136,7 +139,8 @@ rcar_verify_ipl() {
 			verify_fail "flash.bin differs from ${UBOOT_OUTPUT_DIR}/flash.bin (run: ./build.sh ${BOARD} ipl)"
 	fi
 
-	# CONFIG_SYS_SPI_U_BOOT_OFFS: SPL loads this FIT, without it the board stops after SPL.
+	# SPL loads this FIT from CONFIG_SYS_SPI_U_BOOT_OFFS. Without it the board
+	# stops after SPL.
 	tmp="$(mktemp)" || return
 	tail -c +$((0x80001)) "${flash}" > "${tmp}"
 	if listing="$(mkimage -l "${tmp}" 2>&1)"; then

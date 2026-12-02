@@ -1,13 +1,14 @@
 # shellcheck shell=bash
-# U-Boot FIT image (fitImage): kernel, base DTB, BL31, optional initramfs,
-# boot/boot.cmd and every overlay of FIT_OVERLAY_IMAGES as its own configuration,
-# which boot.cmd selects at run time. Assembled from the current kernel build.
+# The U-Boot FIT image, fitImage. It holds the kernel, the base DTB, BL31, an
+# optional initramfs and boot/boot.cmd. Every overlay of FIT_OVERLAY_IMAGES is
+# a configuration of its own, which boot.cmd selects at run time. The image is
+# assembled from the current kernel build.
 
 FIT_DTS_DIR=arch/arm64/boot/dts/renesas
 FIT_BL31_FILE="${BL31_NAME}.bin"
 
-# An unset blob comes from this build (and is built when missing); a set one
-# comes from elsewhere and is never built here.
+# An unset blob comes from this build, and is built when it is missing. A set
+# blob comes from elsewhere and is never built here.
 fit_ensure_bl31() {
 	if [ -n "${BL31_BIN}" ]; then
 		[ -f "${BL31_BIN}" ] || die "BL31_BIN=${BL31_BIN} not found (a blob from another build is not built here)"
@@ -72,7 +73,7 @@ fit_stage() {
 	install -m 644 "${BOARD_DIR}/boot/boot.cmd" "${out}/boot.cmd" || exit 1
 }
 
-# One image node with a crc32 hash; extra properties as further arguments.
+# Print one image node with a crc32 hash. Further arguments are extra properties.
 fit_its_image() {
 	local node="$1" desc="$2" data="$3" type="$4" p
 	shift 4
@@ -147,7 +148,7 @@ fitimage_build() {
 target_fitimage() {
 	echo "Output directory: ${FIT_OUTPUT_DIR}"
 	case "${1:-all}" in
-		# The kernel and modules targets run before boot in 'all': assemble from
+		# The kernel and modules targets run before boot in 'all'. Assemble from
 		# that build instead of building it again.
 		all|image) fitimage_build ;;
 		clean)
@@ -160,7 +161,7 @@ target_fitimage() {
 	esac
 }
 
-# The board boots /boot/fitImage; the device trees go next to it.
+# The board boots /boot/fitImage. The device trees go next to it.
 deploy_fitimage() {
 	local dest="$1" dir="${FIT_OUTPUT_DIR}" f
 	if [ ! -f "${dir}/fitImage" ]; then

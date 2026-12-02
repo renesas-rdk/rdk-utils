@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # hook_verify for the RZ/V2H RDK, sourced by board.sh.
 
-# verify: device trees of both boards, the overlays U-Boot applies, uEnv.txt
-# and the out-of-tree modules.
+# Checks the device trees of both boards, the overlays U-Boot applies,
+# uEnv.txt and the out-of-tree modules.
 hook_verify() {
 	local dest="$1" rel="$2" d f m
 
