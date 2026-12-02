@@ -173,6 +173,13 @@ kernel_modules_install() {
 	echo "Installed kernel modules for ${rel} to ${dest}/usr/lib/modules/${rel}"
 }
 
+# The "Linux version ... #<n> ..." line of the built Image, which names one
+# build of the kernel. The first "Linux version" string in the Image is a
+# prefix without the build number, so match on '#<n>'.
+kernel_image_banner() {
+	strings "${KERNEL_DIR}/arch/${ARCH}/boot/Image" 2>/dev/null | grep -m1 '^Linux version .* #[0-9]'
+}
+
 kernel_build_all() {
 	kernel_config_ensure
 	kernel_image
@@ -215,7 +222,18 @@ target_kernel() {
 		menuconfig)
 			kernel_setup
 			# Without a .config, menuconfig would start from the arch defaults.
-			[ -f "${KERNEL_DIR}/.config" ] || kernel_config_generate
+			# A .config of another variant is not the one the next build uses.
+			if [ ! -f "${KERNEL_DIR}/.config" ]; then
+				kernel_config_generate
+			elif [ -f "${KERNEL_DIR}/${KCONFIG_INPUTS}" ] && [ "$(kernel_configured_variant)" != "${KERNEL_VARIANT:-}" ]; then
+				if kernel_config_customized; then
+					echo "Error: the customized ${KERNEL_DIR}/.config was made for variant" >&2
+					echo "       '$(kernel_configured_variant | sed 's/^$/none/')', not '${KERNEL_VARIANT:-none}'. Edit it with the variant it was made for," >&2
+					echo "       or discard it first: ./build.sh ${BOARD} kernel defconfig${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}" >&2
+					exit 1
+				fi
+				kernel_config_generate
+			fi
 			kmake menuconfig || exit 1
 			if kernel_config_customized; then echo "Kernel configuration changed; the following builds keep it."; fi
 			;;

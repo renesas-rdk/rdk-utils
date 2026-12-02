@@ -129,12 +129,21 @@ git_local_summary() {
 	echo "${s}"
 }
 
+# True when commit <rev> of <dir> came from the server: a fetch of that one
+# commit, or a commit that a remote branch or a tag contains. A commit the user
+# made is neither.
+git_is_fetched_commit() {
+	grep -qx "$2" "$1/.git/shallow" 2>/dev/null ||
+		[ -n "$(git -C "$1" for-each-ref --count=1 --contains "$2" refs/remotes refs/tags 2>/dev/null)" ]
+}
+
 # Make <dir> a checkout of <url> at <rev>, or at the tip of <branch> if <rev>
 # is empty. Clone it if it is missing. The user's work is never thrown away.
 # Changed files and commits on top of <rev> are built as they are, with a
-# note. Work that is not based on <rev> stops the build.
+# note. Work that is not based on <rev> stops the build. <pinvar> is the name
+# of the variable that holds <rev>, for the messages.
 git_ensure_rev() {
-	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" have origin last
+	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" pinvar="${6:-KERNEL_REV}" have origin last
 
 	if [ ! -d "${dir}/.git" ]; then
 		if [ -e "${dir}" ] && [ -n "$(ls -A "${dir}" 2>/dev/null)" ]; then
@@ -169,8 +178,9 @@ git_ensure_rev() {
 	origin="$(git -C "${dir}" remote get-url origin 2>/dev/null)"
 	if [ -n "${url}" ] && [ "${origin}" != "${url}" ]; then
 		echo "${label}: origin was ${origin:-unset}, repointing to ${url}"
-		git -C "${dir}" remote remove origin 2>/dev/null
-		git -C "${dir}" remote add origin "${url}" || return 1
+		# set-url keeps the branches already fetched from the old URL.
+		git -C "${dir}" remote set-url origin "${url}" 2>/dev/null ||
+			git -C "${dir}" remote add origin "${url}" || return 1
 	fi
 
 	git_unshallow "${dir}" || return 1
@@ -189,18 +199,22 @@ git_ensure_rev() {
 		note_modified "${label}" "$(git_local_summary "${dir}" "${rev}") in ${dir}"
 		return 0
 	fi
-	if [ -n "${have}" ] && [ -n "${last}" ] && [ "${have}" != "${last}" ] && ! git_is_dirty "${dir}"; then
+	# HEAD is not where this tool left it. A tree from before the tool recorded
+	# that is the user's when HEAD is a commit that no server sent.
+	if [ -n "${have}" ] && ! git_is_dirty "${dir}" &&
+		{ { [ -n "${last}" ] && [ "${have}" != "${last}" ]; } ||
+		  { [ -z "${last}" ] && ! git_is_fetched_commit "${dir}" "${have}"; }; }; then
 		echo "Error: ${label} in ${dir} is at ${have}," >&2
 		echo "       which is your own commit and is not based on the pinned ${rev}." >&2
 		echo "       Nothing was changed. Either rebase your commits onto the pinned commit, or" >&2
-		echo "       build the tree as it is with an empty pin, as in KERNEL_REV= ./build.sh ..." >&2
+		echo "       build the tree as it is with an empty pin, as in ${pinvar}= ./build.sh ..." >&2
 		return 1
 	fi
 	if [ -n "${have}" ] && git_is_dirty "${dir}"; then
 		echo "Error: ${label} in ${dir} has local changes and is at" >&2
 		echo "       ${have}, not at the pinned ${rev}." >&2
 		echo "       Nothing was changed. Either commit or stash your changes, or build" >&2
-		echo "       the tree as it is with an empty pin, as in KERNEL_REV= ./build.sh ..." >&2
+		echo "       the tree as it is with an empty pin, as in ${pinvar}= ./build.sh ..." >&2
 		return 1
 	fi
 	git_fetch_rev "${dir}" "${rev}" || return 1
@@ -209,13 +223,15 @@ git_ensure_rev() {
 		git -C "${dir}" config --local rdk.pin "${rev}"
 }
 
-# Reset <dir> to a pristine checkout of its current commit, without re-cloning.
+# Discard the changes to the source in <dir>: changed files go back to the
+# current commit and new files are removed. Files that git ignores stay, which
+# keeps the kernel .config and the build.
 git_reset_tree() {
 	local dir="$1" label="$2"
 
 	[ -d "${dir}/.git" ] || { echo "Error: ${dir} is not a git clone" >&2; return 1; }
-	echo "${label}: resetting to a clean checkout of $(git -C "${dir}" rev-parse --short HEAD)"
+	echo "${label}: discarding the source changes, back to $(git -C "${dir}" rev-parse --short HEAD)"
 	git -C "${dir}" reset -q &&
 		git -C "${dir}" checkout -q . &&
-		git -C "${dir}" clean -q -fdx
+		git -C "${dir}" clean -q -fd
 }

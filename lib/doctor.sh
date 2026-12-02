@@ -12,7 +12,7 @@ declare -gA DOCTOR_PKG=(
 	[cpio]=cpio [depmod]=kmod [modinfo]=kmod [strings]=binutils [python3]=python3
 	[sha256sum]=coreutils [dialog]=dialog [mkimage]=u-boot-tools [dtc]=device-tree-compiler
 	[fdtoverlay]=device-tree-compiler [unzip]=unzip [swig]=swig [srec_cat]=srecord
-	[rsync]=rsync [python3-config]=python3-dev [aarch64-linux-gnu-gcc]=gcc-aarch64-linux-gnu
+	[rsync]=rsync [dumpimage]=u-boot-tools [file]=file [python3-config]=python3-dev [aarch64-linux-gnu-gcc]=gcc-aarch64-linux-gnu
 )
 
 DOCTOR_TOOLS=(git make gcc bc bison flex perl curl tar bzip2 xz gzip patch cpio
@@ -30,7 +30,7 @@ doctor_header() { echo "#include <$1>" | gcc -E -x c - >/dev/null 2>&1; }
 # doctor [board] checks the shared tools, and CROSS_COMPILE and HOST_TOOLS of
 # the board. Without a board it checks every board.
 cmd_doctor() {
-	local boards=() b t h missing=() pkgs=() tools=() headers=() avail
+	local boards=() b t h missing=() pkgs=() tools=() headers=() pymods=() avail
 	if [ -n "${1:-}" ]; then
 		board_exists "$1" || die "unknown board '$1'"
 		boards=("$1")
@@ -52,6 +52,11 @@ cmd_doctor() {
 		mapfile -t -O "${#headers[@]}" headers < <(board_load "${b}" >/dev/null; printf '%s\n' "${HOST_HEADERS[@]}")
 	done
 	mapfile -t headers < <(printf '%s\n' "${headers[@]}" | awk 'NF && !seen[$0]++')
+	# "<module>|<package>" records of every board's HOST_PYTHON.
+	for b in "${boards[@]}"; do
+		mapfile -t -O "${#pymods[@]}" pymods < <(board_load "${b}" >/dev/null; printf '%s\n' "${HOST_PYTHON[@]}")
+	done
+	mapfile -t pymods < <(printf '%s\n' "${pymods[@]}" | awk 'NF && !seen[$0]++')
 
 	echo "Host tools${1:+ for $1}:"
 	for t in "${tools[@]}"; do
@@ -83,6 +88,15 @@ cmd_doctor() {
 		else
 			echo "  MISSING  ${h%%|*}"
 			missing+=("${h%%|*}")
+			pkgs+=("${h#*|}")
+		fi
+	done
+	for h in "${pymods[@]}"; do
+		if python3 -c "import ${h%%|*}" 2>/dev/null; then
+			echo "  ok       python3 module ${h%%|*}"
+		else
+			echo "  MISSING  python3 module ${h%%|*}"
+			missing+=("python3:${h%%|*}")
 			pkgs+=("${h#*|}")
 		fi
 	done

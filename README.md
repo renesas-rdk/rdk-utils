@@ -50,7 +50,7 @@ you are new to the repository.
 - Every task says what it does, shows the equivalent `./build.sh` command and
   asks before it runs.
 - A build shows its steps with their times. Press Esc, or click, to stop it.
-- "Run again" repeats the last command without questions.
+- "Run again" starts the last build command again at once.
 - "Put the build on a board" asks for `<user>@<ip>` and the password, and
   tries the login and sudo before it copies anything.
 - The menu remembers the board, the kernel type, the options and the board
@@ -87,8 +87,9 @@ deploy-info.txt          what was deployed, from which source
 password from `SSHPASS` or `--password`. Without a password it uses ssh keys
 and passwordless sudo. It first runs `verify` and saves every file it replaces
 on the board in `~/rdk-utils-backup/<board>-<time>/`, next to a `restore.sh`.
-Then it runs depmod and checks every file. With `--reboot` it reboots the
-board, waits for it and checks the running kernel release. `--dry-run` lists
+Then it replaces the module tree of the release, runs depmod and checks every
+file. With `--reboot` it reboots the board, waits for it and checks that the
+board runs the build it installed. `--dry-run` lists
 what it would copy, and `--check` only tries the login and sudo. Each board
 excludes the files it must never get this way, for example the RZ/V2H IPL.
 The board pages say what to look out for.
@@ -146,8 +147,9 @@ keeps a `.config` you changed afterwards with menuconfig or an editor.
 
 ## Overriding paths and pins
 
-You can set any variable from a board's `board.conf` or from the path layout
-in the environment. The environment wins over the file:
+You can set any variable from a board's `board.conf` that holds one value, or
+from the path layout, in the environment. The environment wins over the file.
+The lists in `board.conf`, written with `( )`, change only in the file.
 
 ```bash
 WORKSPACE_DIR=/data/ws ./build.sh rzv2h-rdk          # sources and output elsewhere
@@ -175,15 +177,16 @@ those lines again at the end, and the menu shows them in its result box.
 
 | Source | Changed files | Your own commits | Back to the pinned source |
 |---|---|---|---|
-| kernel | built | built, if they are on top of the pinned commit | `kernel reset-src` for changed files |
+| kernel | built | built, if they are on top of the pinned commit | `kernel reset-src` discards changed and new source files. It keeps `.config` and the build |
 | TF-A of `rcar-v4h-sh` | built | built, if they are on top of the pinned commit | `git checkout` in the source tree |
 | out-of-tree modules | built | built, if they are on top of the pinned commit | `modules fetch <name>` |
 | IPL of `rzv2h-rdk` | built | built | `ipl force` |
 | U-Boot of `rcar-v4h-sh` | built | built | `uboot fetch` |
 
-The build stops, and changes nothing, when your commits are not based on the
-pinned commit. A module that comes as a tarball builds your changes too, but
-the build cannot tell that it has any.
+The build stops, and changes nothing, when your work is not based on the
+pinned commit. That happens when you check out another commit, or when an
+update of this repository moves the pin. A module that comes as a tarball
+builds your changes too, but the build cannot tell that it has any.
 
 ## Adding a board
 

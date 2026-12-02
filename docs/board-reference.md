@@ -29,7 +29,8 @@ Everything a board builds goes to `workspace/<board>/`, which git ignores.
 ## Environment and paths
 
 A variable exported in the environment always wins over `board.conf`. That
-holds for every key below and for these paths:
+holds for every key below that holds one value, and for these paths. The keys
+written with `( )` are lists, and they change only in `board.conf`.
 
 | Variable | Default |
 |---|---|
@@ -64,12 +65,13 @@ logic. A record separates its fields with `|`.
 | `KBUILD_BUILD_USER`, `KBUILD_BUILD_HOST` | the `user@host` in `Linux version ... (user@host)` |
 | `VARIANTS=("<name>\|<CONFIG_LOCALVERSION>\|<description>")` | the kernel variants. A variant merges `kernel-config/<name>.config`, then `boards/<board>/kernel-config/<name>.config`, then the given `CONFIG_LOCALVERSION`, all after the board configuration |
 | `TARGETS=("<name>\|<subs>\|<description>")` | every target of the board, in display order. `<subs>` is a space-separated list whose first entry is the default. An empty field of a built-in target takes the built-in value |
-| `ALL_TARGETS=(...)` | what `all` runs, in order. The default is `kernel modules boot deploy` |
+| `ALL_TARGETS=(...)` | what `all` and `clean` run, in order. The default is `kernel modules boot deploy` |
 | `BOOT_TARGETS=(...)` | what `boot` runs, in order |
 | `MODULES=(...)` | build order of `modules/*.sh`. The default is alphabetical |
 | `OPTIONS=("<VAR>\|<description>\|<default>\|<choice>,<choice>")` | environment variables that the menu offers. Also set the default as `VAR=...` |
 | `HOST_TOOLS=(...)` | extra commands that `doctor` checks |
 | `HOST_HEADERS=("<header>\|<package>")` | extra C headers that `doctor` checks |
+| `HOST_PYTHON=("<module>\|<package>")` | extra python3 modules that `doctor` checks |
 | `DEPLOY_IMAGE` | `1`, the default, deploys `boot/Image` and `DEPLOY_DTBS` |
 | `DEPLOY_DTBS=(...)` | globs under `arch/$ARCH/boot/dts/`, copied to `boot/dtb/<same path>` |
 | `DEPLOY_STRIP` | `1`, the default, strips the debug info from the deployed modules |
@@ -113,6 +115,10 @@ every target in `TARGETS` that defines it. Copy the outputs into
 is empty when `deploy` did not deploy the kernel. If an output is not built,
 print `Skip: ...` to stderr and return 0.
 
+`deploy` leaves the modules out when the out-of-tree modules were built
+against an earlier build of the kernel. A full `modules` run records the
+kernel build it used, and `deploy` compares that with the Image.
+
 Targets and modules can call these library functions: `note_modified <label>
 <detail>` (reports that the target builds sources the user changed), `die`, `warn`, `log`,
 `banner`, `abspath`, `jobs_count`, `fetch_file <url> <sha256> [name]`,
@@ -135,6 +141,8 @@ hook_verify <deploy_dir> <release> <want_rt>   # board checks of 'verify'
 checks an Image for the arm64 header, the release and PREEMPT_RT, and compares
 it with the Image in the kernel tree. `<release>` is empty when the deploy
 tree has no kernel. `<want_rt>` is `1` for a PREEMPT_RT variant.
+`VERIFY_FOR_INSTALL` is `1` when `install` runs the checks. A hook can then
+leave out checks of files that `install` does not copy.
 
 ## verify and install
 
@@ -151,12 +159,15 @@ in `INSTALL_EXCLUDE`.
 
 On the board it first saves the files it replaces, and an existing
 `/usr/lib/modules/<release>`, in `~/rdk-utils-backup/<board>-<time>/` next to
-a `restore.sh`. To go back, run `sudo sh restore.sh` there and reboot. After
-the copy it runs `depmod` and checks the sha256 of every file.
+a `restore.sh`. To go back, run `sudo sh restore.sh` there and reboot. It
+removes the old `/usr/lib/modules/<release>` before the copy, so no module of
+an earlier build stays. After the copy it runs `depmod` and checks the sha256
+of every file.
 
 `--reboot` reboots the board and waits for ssh, up to `--wait` seconds (360 by
-default). It then checks `uname -r` and that the board loaded every module
-named in `usr/lib/modules-load.d/`.
+default). It then checks that the board booted again, that `uname -r` and the
+build number and date of `uname -v` are those of the installed kernel, and
+that the board loaded every module named in `usr/lib/modules-load.d/`.
 
 The password comes from `SSHPASS` or `--password`, and sudo gets the same one.
 Without a password `install` uses ssh keys and passwordless sudo. It never
@@ -190,7 +201,7 @@ module. Before that it sets `MOD_NAME` and `MOD_SRC_DIR`, which is
 The file may define these functions:
 
 ```bash
-mod_post_fetch                     # after every fetch/up-to-date check (generated files)
+mod_post_fetch                     # after a fetch and its patches (generated files)
 mod_compile                        # replaces the default make
 mod_install_extra <staging> <rel>  # after the .ko files are installed (conf, firmware, headers)
 ```

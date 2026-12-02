@@ -41,7 +41,7 @@ target_deploy() {
 		rel="$(kernel_release)"
 		# Match on '#<n>' because the first "Linux version" string is a prefix
 		# without the build number.
-		banner_line="$(strings "${image}" | grep -m1 '^Linux version .* #[0-9]')"
+		banner_line="$(kernel_image_banner)"
 		config_rt=0; grep -q '^CONFIG_PREEMPT_RT=y' "${kbuild}/.config" && config_rt=1
 		image_rt=0; case "${banner_line}" in *PREEMPT_RT*) image_rt=1 ;; esac
 		if [ -z "${rel}" ]; then
@@ -74,6 +74,9 @@ target_deploy() {
 			done < <(find "${modsrc}" -name '*.ko' -print0)
 			if [ "${bad}" = 1 ]; then
 				deploy_skip "modules: some were not built for ${rel}; rebuild them"
+			elif [ -s "$(mod_kernel_stamp "${rel}")" ] && [ "$(cat "$(mod_kernel_stamp "${rel}")")" != "${banner_line}" ]; then
+				# The release string is the same for every build, so vermagic does not show this.
+				deploy_skip "modules: the out-of-tree modules were built against an earlier build of this kernel; run: ./build.sh ${BOARD} modules${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
 			else
 				modules_ok=1
 			fi
@@ -89,6 +92,9 @@ target_deploy() {
 		rm -rf "${dest}"
 	fi
 	install -d "${dest}/boot" || exit 1
+	# The marker goes in first, so an interrupted deploy leaves a tree that the
+	# next deploy and 'clean' still take as theirs.
+	echo "deploy did not finish" > "${dest}/${DEPLOY_MARKER}" || exit 1
 
 	if [ "${kernel_ok}" = 1 ] && [ "${DEPLOY_IMAGE:-1}" = 1 ]; then
 		install -m 644 "${image}" "${dest}/boot/Image" || exit 1
@@ -121,17 +127,17 @@ target_deploy() {
 	for t in $(target_names); do
 		deploy_run_hook "${t}" "${dest}" "${rel}" || die "deploy_${t} failed"
 	done
+	# Files that hook_deploy always adds, such as a template, are not a build.
+	if [ "${kernel_ok}" = 0 ] && [ -z "$(ls -A "${dest}/boot")" ]; then
+		rm -rf "${dest}"
+		die "nothing built to deploy"
+	fi
 	if declare -F hook_deploy >/dev/null; then
 		hook_deploy "${dest}" "${rel}" || die "hook_deploy failed"
 	fi
 	# Not writable by group or others on the board, whatever the umask of the
 	# build host is.
 	chmod -R go-w "${dest}" || exit 1
-
-	if [ "${kernel_ok}" = 0 ] && [ -z "$(ls -A "${dest}/boot")" ]; then
-		rm -rf "${dest}"
-		die "nothing built to deploy"
-	fi
 
 	cat > "${dest}/${DEPLOY_MARKER}" <<EOF
 board:          ${BOARD}

@@ -67,8 +67,19 @@ mod_is_fetched() {
 		git_is_ahead "${MOD_SRC_DIR}" "${pin}"
 }
 
-# Check out or extract the pinned source and patch it. Module sources belong
-# to this tool, and every fetch resets them.
+# True when a git module has work of the user: commits, or files changed
+# after the patches went in. Building a file the user added takes a change to
+# a makefile, so this finds added files too.
+mod_has_user_work() {
+	local old
+	[ "${MOD_SRC}" = git ] && [ -d "${MOD_SRC_DIR}/.git" ] || return 1
+	old="$(cat "$(mod_stamp)" 2>/dev/null)"
+	[ -z "${old}" ] || [ "$(git -C "${MOD_SRC_DIR}" rev-parse HEAD 2>/dev/null)" = "${old}" ] || return 0
+	[ -f "$(mod_stamp).state" ] && [ "$(mod_tree_state)" != "$(cat "$(mod_stamp).state")" ]
+}
+
+# Check out or extract the pinned source and patch it. This resets the source
+# and discards what the user changed in it.
 mod_fetch() {
 	local tarball
 
@@ -92,6 +103,12 @@ mod_fetch() {
 			;;
 		tar)
 			[ -n "${MOD_URL}" ] && [ -n "${MOD_SHA256}" ] || die "${MOD_NAME}: MOD_URL and MOD_SHA256 are required"
+			case "${MOD_URL}" in
+				file://*)
+					[ -f "${MOD_URL#file://}" ] || die "${MOD_NAME}: ${MOD_URL#file://} not found$(
+						[ ! -f "${BOARD_DIR}/vendor/README.md" ] || echo ". ${BOARD_DIR}/vendor/README.md says where to get it")"
+					;;
+			esac
 			tarball="$(fetch_file "${MOD_URL}" "${MOD_SHA256}")" || exit 1
 			echo "Extracting ${MOD_NAME}"
 			rm -rf "${MOD_SRC_DIR}"
@@ -101,12 +118,16 @@ mod_fetch() {
 		*) die "${MOD_NAME}: MOD_SRC must be git or tar" ;;
 	esac
 	apply_series "${MOD_PATCH_DIR}" "${MOD_SRC_DIR}/${MOD_PATCH_ROOT}" "${MOD_PATCH_STRIP}" || exit 1
+	if declare -F mod_post_fetch >/dev/null; then
+		mod_post_fetch || die "${MOD_NAME}: mod_post_fetch failed"
+	fi
 	[ "${MOD_SRC}" != git ] || mod_tree_state > "$(mod_stamp).state"
 	mod_pin > "$(mod_stamp)"
 }
 
 # Fetch only when the source is missing or not at the pin. A tree that is
-# already patched stays as it is.
+# already patched stays as it is. A build never resets a tree with the user's
+# work in it. Only 'modules fetch' does.
 mod_ensure_src() {
 	local n=0 what=""
 	if mod_is_fetched; then
@@ -121,11 +142,14 @@ mod_ensure_src() {
 			fi
 			[ -z "${what}" ] || note_modified "module ${MOD_NAME}" "${what} in ${MOD_SRC_DIR}"
 		fi
+	elif mod_has_user_work; then
+		echo "Error: module ${MOD_NAME} in ${MOD_SRC_DIR} has your changes, and it is not" >&2
+		echo "       based on the pinned ${MOD_REV}." >&2
+		echo "       Nothing was changed. Either rebase your work onto the pinned commit, or" >&2
+		echo "       discard it with './build.sh ${BOARD} modules fetch ${MOD_NAME}'." >&2
+		exit 1
 	else
 		mod_fetch
-	fi
-	if declare -F mod_post_fetch >/dev/null; then
-		mod_post_fetch || die "${MOD_NAME}: mod_post_fetch failed"
 	fi
 }
 
@@ -197,7 +221,7 @@ module_run() {
 		# shellcheck disable=SC1090
 		source "${file}" || exit 1
 		case "${sub}" in
-			fetch)   mod_fetch; if declare -F mod_post_fetch >/dev/null; then mod_post_fetch; fi ;;
+			fetch)   mod_fetch ;;
 			build)   mod_build ;;
 			install) mod_build; mod_install "${rel}" ;;
 			clean)   mod_clean ;;
@@ -205,13 +229,16 @@ module_run() {
 	)
 }
 
+# Holds the banner of the kernel build that all modules were last built against.
+mod_kernel_stamp() { echo "${KERNEL_MODULES_OUTPUT_DIR}/.ext-modules-$1"; }
+
 depmod_bin() {
 	command -v depmod 2>/dev/null || { [ -x /usr/sbin/depmod ] && echo /usr/sbin/depmod; }
 }
 
 # modules <sub> [module...]
 target_modules() {
-	local sub="${1:-all}" names=() name rel="" failed=0 dm
+	local sub="${1:-all}" names=() name rel="" failed=0 dm every=0
 	local -A result=()
 	shift || true
 
@@ -225,6 +252,7 @@ target_modules() {
 		names=("$@")
 	else
 		mapfile -t names < <(module_names)
+		every=1
 	fi
 	[ "${#names[@]}" -gt 0 ] || { echo "Board ${BOARD} has no out-of-tree modules"; return 0; }
 
@@ -252,6 +280,9 @@ target_modules() {
 		# modules_install ran depmod before these modules existed.
 		"${dm}" -b "${KERNEL_MODULES_OUTPUT_DIR}/usr" "${rel}" || failed=1
 		echo "  refreshed usr/lib/modules/${rel}/modules.dep"
+		# Which kernel build every module is built against now. deploy compares it.
+		[ "${every}" = 0 ] || [ "${failed}" = 1 ] ||
+			kernel_image_banner > "$(mod_kernel_stamp "${rel}")"
 	fi
 
 	echo

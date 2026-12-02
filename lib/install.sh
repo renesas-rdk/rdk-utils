@@ -8,7 +8,8 @@
 # verify must pass first. Paths that match INSTALL_EXCLUDE are not copied.
 # On the board, install saves every file it replaces, and the whole
 # /usr/lib/modules/<release> if it exists, in
-# ~/rdk-utils-backup/<board>-<time>/ next to a restore.sh. The password comes
+# ~/rdk-utils-backup/<board>-<time>/ next to a restore.sh. It then replaces
+# that module tree as a whole, so no module of an earlier build stays. The password comes
 # from SSHPASS or --password and is never stored. Without a password install
 # uses ssh keys and passwordless sudo.
 
@@ -95,31 +96,38 @@ sync
 echo "restored from $B"
 RESTORE
 echo "backup: $B ($(wc -l < "$B/old-files.txt") saved, $(wc -l < "$B/new-files.txt") new)"
+# A module that the new build no longer has would still load.
+while IFS= read -r r; do [ -z "$r" ] || rm -rf "/usr/lib/modules/$r"; done < "$W/modules.txt"
 tar -xf "$W/payload.tar" -C / --no-overwrite-dir --keep-directory-symlink
 while IFS= read -r r; do depmod "$r"; done < "$W/modules.txt"
 sync
 sha256sum -c --quiet "$W/sha256.txt"
 echo "installed and checked $(wc -l < "$W/files.txt") files"
+D="$(dirname "$B")"
+echo "backups on the board: $(ls "$D" | wc -l) in $D, $(du -sh "$D" | cut -f1). Remove old ones with: sudo rm -rf $D/<name>"
 EOF
 }
 
+install_boot_id() { install_ssh 'cat /proc/sys/kernel/random/boot_id' </dev/null 2>/dev/null; }
+
+# Wait until the board answers with another boot id than <id>, so the sshd of
+# the old boot is not taken for the new one.
 install_wait_ssh() {
-	local i=0
-	# Wait for the board to go down first, so the old sshd is not taken for the new one.
-	while [ "${i}" -lt 90 ] && install_ssh true </dev/null 2>/dev/null; do sleep 2; i=$((i + 2)); done
-	echo "board went down after ${i}s"
-	i=0
+	local old="$1" i=0 now
 	while [ "${i}" -lt "${INSTALL_WAIT}" ]; do
-		install_ssh true </dev/null 2>/dev/null && { echo "board back after ~${i}s"; return 0; }
+		now="$(install_boot_id)"
+		[ -z "${now}" ] || [ "${now}" = "${old}" ] || { echo "board back after ~${i}s"; return 0; }
 		sleep 5; i=$((i + 5))
 	done
+	[ -z "${now}" ] || echo "Error: ${INSTALL_HOST} answers, but it did not reboot" >&2
 	return 1
 }
 
 # After a reboot, check the running kernel and its modules.
 install_check_board() {
-	local rel="$1" now f m loaded rc=0
+	local rel="$1" now build want f m loaded rc=0
 	now="$(install_ssh 'uname -r' </dev/null)"
+	build="$(install_ssh 'uname -v' </dev/null)"
 	install_ssh 'uname -a' </dev/null
 	if [ "${now}" = "${rel}" ]; then
 		echo "  ok    running ${rel}"
@@ -127,6 +135,20 @@ install_check_board() {
 		echo "  FAIL  running ${now}, expected ${rel}"
 		return 1
 	fi
+	# Every build has the same release. The build number and date tell them apart.
+	want="$(deploy_info Image)"
+	case "${want}" in
+		"Linux version "*)
+			if [ -n "${build}" ] && [ "${want%"${build}"}" != "${want}" ]; then
+				echo "  ok    it is the installed build (${build})"
+			else
+				echo "  FAIL  the board runs another build of ${rel}: ${build}"
+				echo "        installed: ${want##*) }"
+				echo "        Does the board load its kernel from another partition or device?"
+				return 1
+			fi
+			;;
+	esac
 	loaded="$(install_ssh "cat /proc/modules" </dev/null | cut -d' ' -f1)"
 	# Every module that modules-load.d names must be loaded.
 	for f in "${DEPLOY_DIR}"/usr/lib/modules-load.d/*.conf; do
@@ -145,7 +167,7 @@ install_check_board() {
 }
 
 target_install() {
-	local host="${1:-}" reboot=0 dry=0 check=0 rel stamp work backup tmp home
+	local host="${1:-}" reboot=0 dry=0 check=0 rel stamp work backup tmp home bootid
 	INSTALL_PORT=22 INSTALL_WAIT=360
 
 	case "${host}" in ""|all|-*) install_usage ;; esac
@@ -170,7 +192,7 @@ target_install() {
 		[ "${check}" = 0 ] || { echo "Login and sudo on ${host} work."; return 0; }
 	fi
 
-	target_verify || die "verify failed: nothing was copied to ${host}"
+	VERIFY_FOR_INSTALL=1 target_verify || die "verify failed: nothing was copied to ${host}"
 	rel="$(deploy_info release)"
 	echo
 	log "Installing ${DEPLOY_DIR} on ${host}"
@@ -213,7 +235,8 @@ target_install() {
 		return 0
 	fi
 	log "Rebooting ${host}"
+	bootid="$(install_boot_id)"
 	install_root 'nohup sh -c "sleep 2; reboot" >/dev/null 2>&1 &' >/dev/null
-	install_wait_ssh || die "${host} did not come back within ${INSTALL_WAIT}s. Restore from its console: sudo sh ${backup}/restore.sh"
+	install_wait_ssh "${bootid}" || die "${host} did not come back within ${INSTALL_WAIT}s. Restore from its console: sudo sh ${backup}/restore.sh"
 	install_check_board "${rel}"
 }

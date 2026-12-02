@@ -4,7 +4,7 @@
 # Fetches only the pinned commit by default, and the full history with
 # GIT_SHALLOW=0.
 bl31_fetch() {
-	git_ensure_rev "${TFA_SRC_DIR}" "${TFA_URL}" "" "${TFA_SRCREV}" arm-trusted-firmware
+	git_ensure_rev "${TFA_SRC_DIR}" "${TFA_URL}" "" "${TFA_SRCREV}" arm-trusted-firmware TFA_SRCREV
 }
 
 bl31_build() {

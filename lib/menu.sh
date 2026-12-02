@@ -42,10 +42,11 @@ menu_command() {
 }
 
 menu_last_get() {
-	local k v
+	local line
 	[ -f "${MENU_LAST}" ] || return 0
-	while IFS='=' read -r k v; do
-		[ "${k}" = "$1" ] && { echo "${v}"; return 0; }
+	# The value is everything after the first "=", also a "=" at its end.
+	while IFS= read -r line; do
+		[ "${line%%=*}" = "$1" ] && { echo "${line#*=}"; return 0; }
 	done < "${MENU_LAST}"
 }
 
@@ -191,7 +192,7 @@ declare -gA MENU_SUB_DESC=(
 	[clean]="Delete its build output"
 	[distclean]="Delete its build output and the kernel configuration"
 	[fetch]="Download the source again (local changes are lost)"
-	[reset-src]="Discard local changes in the source"
+	[reset-src]="Discard your changes to the source files"
 	[defconfig]="Reset the kernel configuration to the board default"
 	[menuconfig]="Edit the kernel configuration"
 	[image]="Kernel image only"
@@ -319,7 +320,7 @@ menu_result() {
 		return 0
 	fi
 	# Show the error in full. Without an error line, show the end of the log.
-	why="$(grep -a -E '^Error:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
+	why="$(grep -a -E '^Error:|^ERROR:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
 	[ -n "${why}" ] || why="$(tail -n 6 "${log}" | tr -cd '[:print:]\n')"
 	why="${why//"${RDK_ROOT}/"/}"
 	why="${why//\\/\\\\}"
@@ -365,8 +366,11 @@ menu_go() {
 	echo "${MENU_TITLE}"
 	menu_kv Command "${MENU_LINE}"
 	echo "${rule}"
+	# Ctrl-C stops the command and not the menu.
+	trap : INT
 	env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}"
 	rc=$?
+	trap 'exit 130' INT
 	echo "${rule}"
 	if [ "${rc}" = 0 ]; then
 		echo "${MENU_TITLE}: finished."
@@ -559,9 +563,12 @@ menu_board() {
 	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
 	local again a_target a_sub
 	local -A opt=()
-	local env=()
+	local env=() exported
 
 	trap 'exit 130' INT
+	# board.conf sets the default of every option, so only a variable that was
+	# exported before it loaded is the user's.
+	exported="$(compgen -e)"
 	board_load "${board}"
 	variant="$(menu_last_get "variant.${board}")"
 	variant_names | grep -qx "${variant:-none}" || variant=""
@@ -571,7 +578,11 @@ menu_board() {
 		# board still has it.
 		v="$(menu_last_get "opt.${board}.${name}")"
 		case ",$(rec_field "${o}" 4)," in *",${v:-?},"*) ;; *) v="" ;; esac
-		opt["${name}"]="${!name:-${v:-$(rec_field "${o}" 3)}}"
+		if grep -qx "${name}" <<<"${exported}" && [ -n "${!name}" ]; then
+			opt["${name}"]="${!name}"
+		else
+			opt["${name}"]="${v:-$(rec_field "${o}" 3)}"
+		fi
 	done
 
 	while :; do
