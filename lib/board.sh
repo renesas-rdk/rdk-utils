@@ -66,7 +66,7 @@ board_load() {
 	GIT_SHALLOW=1
 	TARGETS=() ALL_TARGETS=(kernel modules boot deploy) BOOT_TARGETS=()
 	MODULES=() VARIANTS=() OPTIONS=() HOST_TOOLS=() HOST_HEADERS=()
-	DEPLOY_DTBS=() DEPLOY_STRIP=1
+	DEPLOY_DTBS=() DEPLOY_STRIP=1 INSTALL_EXCLUDE=()
 
 	# shellcheck disable=SC1090,SC1091
 	source "${BOARD_DIR}/board.conf" || die "cannot read ${BOARD_DIR}/board.conf"

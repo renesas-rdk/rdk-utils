@@ -60,6 +60,7 @@ Sourced as bash, plain assignments only (no logic). Records are `|`-separated.
 | `DEPLOY_IMAGE` | `1` (default): deploy `boot/Image` and `DEPLOY_DTBS` |
 | `DEPLOY_DTBS=(...)` | globs under `arch/$ARCH/boot/dts/`, copied to `boot/dtb/<same path>` |
 | `DEPLOY_STRIP` | `1` (default): `--strip-debug` the deployed modules |
+| `INSTALL_EXCLUDE=(...)` | globs of deploy-tree paths (e.g. `boot/fip-*`) that `install` never copies to the board |
 
 Board-specific data used by `board.sh` or targets may also live here.
 
@@ -124,10 +125,10 @@ tree whose `.ko` all carry the release's vermagic and are in `modules.dep`,
 then `hook_verify`. Non-zero on any failure.
 
 `./build.sh <board> install <user@host> [--reboot] [--password <pw>] [--port <n>]
-[--wait <s>] [--dry-run]` copies `DEPLOY_DIR` (except `deploy-info.txt`) onto
-the board's `/` over ssh, after `verify` passed. On the board, the files it
-replaces and an existing `/usr/lib/modules/<release>` are saved first in
-`~/rdk-utils-backup/<board>-<time>/` with a `restore.sh`
+[--wait <s>] [--dry-run]` copies `DEPLOY_DIR` (except `deploy-info.txt` and
+`INSTALL_EXCLUDE`) onto the board's `/` over ssh, after `verify` passed. On
+the board, the files it replaces and an existing `/usr/lib/modules/<release>`
+are saved first in `~/rdk-utils-backup/<board>-<time>/` with a `restore.sh`
 (`sudo sh restore.sh`, then reboot). Then `depmod` and a sha256 check of every
 file. `--reboot` reboots, waits up to `--wait` seconds (360) for ssh, checks
 `uname -r` and that every module of `usr/lib/modules-load.d/` is loaded.

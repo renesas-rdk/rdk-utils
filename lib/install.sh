@@ -4,13 +4,27 @@
 #   ./build.sh <board> install <user@host> [--reboot] [--password <pw>]
 #              [--port <n>] [--wait <seconds>] [--dry-run]
 #
-# verify must pass first. Every file it replaces (and the whole
-# /usr/lib/modules/<release> if it exists) is saved on the board in
+# verify must pass first. Paths matching INSTALL_EXCLUDE are not copied.
+# Every file it replaces (and the whole /usr/lib/modules/<release> if it
+# exists) is saved on the board in
 # ~/rdk-utils-backup/<board>-<time>/ with a restore.sh. Password: SSHPASS or
 # --password (never stored); without one, ssh keys and passwordless sudo.
 
 install_usage() {
 	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run]"
+}
+
+# Paths on stdin minus those matching an INSTALL_EXCLUDE glob, which go to <file>.
+install_filter() {
+	local f g
+	: > "$1"
+	while IFS= read -r f; do
+		for g in "${INSTALL_EXCLUDE[@]}"; do
+			# shellcheck disable=SC2053
+			[[ "${f}" == ${g} ]] && { echo "${f}" >> "$1"; continue 2; }
+		done
+		echo "${f}"
+	done
 }
 
 # ssh to the board, never prompting.
@@ -145,7 +159,8 @@ target_install() {
 	INSTALL_TMP="${tmp}"
 	trap 'rm -rf "${INSTALL_TMP}"' EXIT
 	( cd "${DEPLOY_DIR}" &&
-	  find . -mindepth 1 \( -type f -o -type l \) ! -path "./${DEPLOY_MARKER}" -printf '%P\n' | sort > "${tmp}/files.txt" &&
+	  find . -mindepth 1 \( -type f -o -type l \) ! -path "./${DEPLOY_MARKER}" -printf '%P\n' | sort |
+		install_filter "${tmp}/excluded.txt" > "${tmp}/files.txt" &&
 	  { find usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null; true; } > "${tmp}/modules.txt" &&
 	  xargs -d '\n' -a "${tmp}/files.txt" sha256sum -- > "${tmp}/sha256.txt" &&
 	  tar -cf "${tmp}/payload.tar" --owner=0 --group=0 --numeric-owner -T "${tmp}/files.txt" ) || die "cannot pack ${DEPLOY_DIR}"
@@ -153,6 +168,7 @@ target_install() {
 	sed -i 's|  |  /|' "${tmp}/sha256.txt"
 	install_remote_script > "${tmp}/apply.sh"
 	echo "$(wc -l < "${tmp}/files.txt") files, $(du -h "${tmp}/payload.tar" | cut -f1); modules: $(tr '\n' ' ' < "${tmp}/modules.txt")"
+	[ ! -s "${tmp}/excluded.txt" ] || echo "Not copied (INSTALL_EXCLUDE): $(tr '\n' ' ' < "${tmp}/excluded.txt")"
 	if [ "${dry}" = 1 ]; then
 		sed 's/^/  /' "${tmp}/files.txt" | grep -v '^  usr/lib/modules/'
 		echo "  usr/lib/modules/...: $(grep -c '^usr/lib/modules/' "${tmp}/files.txt") files"
