@@ -6,3 +6,5 @@
 0002-cm33boot-suppot.patch
 0003-cm33-firmware-load.patch
 0004-ca55-cpu-clockup.patch
+# CRU clock dividers CPG_CDDIV3 and CPG_CDDIV4 (VCLK), from the RZ/V2H AI SDK v8.00
+0001-fix-v2h-updated-CPG_CDDIV3-and-CPG_CDDIV4-to-0x00000.patch
