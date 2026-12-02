@@ -63,10 +63,19 @@ target_all() {
 	# A missing host tool fails here, not hours later at the last target.
 	doctor_ensure --brief "${BOARD}" ||
 		die "${BOARD}: host tools missing for 'all' (see ./build.sh doctor ${BOARD}); build single targets meanwhile"
+	# Each target that builds sources the user changed adds a line here.
+	mkdir -p "${WORKSPACE_DIR}" || exit 1
+	export RDK_NOTES="${WORKSPACE_DIR}/.modified"
+	: > "${RDK_NOTES}"
 	for t in "${ALL_TARGETS[@]}"; do
 		run_target "${t}" all || die "${BOARD}: '${t}' failed; the targets after it did not run"
 	done
 	log "${BOARD}: all done. Deploy tree: ${DEPLOY_DIR}"
+	if [ -s "${RDK_NOTES}" ]; then
+		echo
+		echo "This build used sources you changed in the workspace:"
+		sort -u "${RDK_NOTES}" | sed 's/^/  /'
+	fi
 }
 
 # clean runs 'clean' on every target of ALL_TARGETS, last first. It keeps the

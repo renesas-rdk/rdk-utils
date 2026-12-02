@@ -113,7 +113,8 @@ every target in `TARGETS` that defines it. Copy the outputs into
 is empty when `deploy` did not deploy the kernel. If an output is not built,
 print `Skip: ...` to stderr and return 0.
 
-Targets and modules can call these library functions: `die`, `warn`, `log`,
+Targets and modules can call these library functions: `note_modified <label>
+<detail>` (reports that the target builds sources the user changed), `die`, `warn`, `log`,
 `banner`, `abspath`, `jobs_count`, `fetch_file <url> <sha256> [name]`,
 `apply_series <patchdir> <dir> [strip]`, `git_ensure_rev <dir> <url> <branch>
 <rev> <label>`, `git_fetch_rev`, `git_reset_tree`, `kernel_release`, `kmake`.
@@ -200,7 +201,7 @@ mod_install_extra <staging> <rel>  # after the .ko files are installed (conf, fi
 |---|---|
 | `all` | fetches if needed, builds, installs and runs depmod |
 | `build` | builds only |
-| `fetch` | fetches and patches again |
+| `fetch` | fetches and patches again, which discards changes made in the module source |
 | `clean` | cleans the module builds |
 
 Module names after the sub-command limit the run, as in
@@ -216,8 +217,10 @@ customized one.
 
 The tool regenerates a `.config` that it generated itself on every build. It
 keeps a `.config` you changed afterwards with menuconfig or an editor, and
-only runs `olddefconfig` on it. The build never moves a kernel tree with local
-changes to `KERNEL_REV`. It stops instead. The modules install to
+only runs `olddefconfig` on it. The build uses a kernel tree with changed
+files, or with your commits on top of `KERNEL_REV`, as it is and prints a
+`Modified source:` line. It stops when your commits are not based on
+`KERNEL_REV`. The modules install to
 `$KERNEL_MODULES_OUTPUT_DIR/usr/lib/modules/<release>`.
 
 ## Menu

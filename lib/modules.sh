@@ -55,11 +55,16 @@ mod_stamp() {
 
 mod_pin() { [ "${MOD_SRC}" = git ] && echo "${MOD_REV}" || echo "${MOD_SHA256}"; }
 
+# The tracked files of a git module as one hash, to notice later edits.
+mod_tree_state() { git -C "${MOD_SRC_DIR}" diff HEAD 2>/dev/null | sha256sum | cut -d' ' -f1; }
+
+# A git module also counts as fetched with the user's commits on top of the pin.
 mod_is_fetched() {
 	local pin
 	pin="$(mod_pin)"
 	[ -n "${pin}" ] && [ "$(cat "$(mod_stamp)" 2>/dev/null)" = "${pin}" ] || return 1
-	[ "${MOD_SRC}" != git ] || [ "$(git -C "${MOD_SRC_DIR}" rev-parse HEAD 2>/dev/null)" = "${pin}" ]
+	[ "${MOD_SRC}" != git ] || [ "$(git -C "${MOD_SRC_DIR}" rev-parse HEAD 2>/dev/null)" = "${pin}" ] ||
+		git_is_ahead "${MOD_SRC_DIR}" "${pin}"
 }
 
 # Check out or extract the pinned source and patch it. Module sources belong
@@ -96,14 +101,26 @@ mod_fetch() {
 		*) die "${MOD_NAME}: MOD_SRC must be git or tar" ;;
 	esac
 	apply_series "${MOD_PATCH_DIR}" "${MOD_SRC_DIR}/${MOD_PATCH_ROOT}" "${MOD_PATCH_STRIP}" || exit 1
+	[ "${MOD_SRC}" != git ] || mod_tree_state > "$(mod_stamp).state"
 	mod_pin > "$(mod_stamp)"
 }
 
 # Fetch only when the source is missing or not at the pin. A tree that is
 # already patched stays as it is.
 mod_ensure_src() {
+	local n=0 what=""
 	if mod_is_fetched; then
 		echo "${MOD_NAME}: already at $(mod_pin)"
+		# Only a git module shows what the user changed after the patches.
+		if [ "${MOD_SRC}" = git ]; then
+			! git_is_ahead "${MOD_SRC_DIR}" "${MOD_REV}" ||
+				n="$(git -C "${MOD_SRC_DIR}" rev-list --count "${MOD_REV}..HEAD")"
+			[ "${n}" = 0 ] || what="${n} local commit(s)"
+			if [ -f "$(mod_stamp).state" ] && [ "$(mod_tree_state)" != "$(cat "$(mod_stamp).state")" ]; then
+				what+="${what:+, }changed files"
+			fi
+			[ -z "${what}" ] || note_modified "module ${MOD_NAME}" "${what} in ${MOD_SRC_DIR}"
+		fi
 	else
 		mod_fetch
 	fi
@@ -180,7 +197,7 @@ module_run() {
 		# shellcheck disable=SC1090
 		source "${file}" || exit 1
 		case "${sub}" in
-			fetch)   mod_fetch; declare -F mod_post_fetch >/dev/null && mod_post_fetch ;;
+			fetch)   mod_fetch; if declare -F mod_post_fetch >/dev/null; then mod_post_fetch; fi ;;
 			build)   mod_build ;;
 			install) mod_build; mod_install "${rel}" ;;
 			clean)   mod_clean ;;

@@ -4,7 +4,7 @@
 # from source.
 # The RDK has no eMMC: BL2 is built for xSPI flash boot and SD (eSD) boot.
 #
-# Usage: ./build_ipl.sh [-c <features.conf>] [-f "<FEATURE ...>"] [-k | -F] [ver1|ver101 ...]
+# Usage: ./build_ipl.sh [-c <features.conf>] [-f "<FEATURE ...>"] [-k | -a | -F] [ver1|ver101 ...]
 #
 #   board     ver1 and/or ver101 (default: ver101)
 #   -c FILE   options file
@@ -13,6 +13,8 @@
 #             -f "RZ_CM33_FIRMWARE_LOAD RZ_CA55_CPU_CLOCKUP"
 #   -k        keep the sources in WORK_DIR as they are (with your local
 #             changes) and only rebuild; no checkout, no patching
+#   -a        like -k, but only for a tree that has local changes; the
+#             other trees are checked out and patched. build.sh uses this
 #   -F        discard local changes in WORK_DIR and check out and patch
 #             the sources again
 #   -h        help
@@ -171,9 +173,9 @@ baseline() {
 	git -C "$1" rev-list -1 --fixed-strings --grep="${BASELINE_MSG}" HEAD 2>/dev/null
 }
 
-# Stop if the tree has changes the next checkout would delete
-check_local_changes() {
-	local comp=$1 dir=$2 base changes
+# Print the changes made to the tree after it was patched
+local_changes() {
+	local dir=$1 base changes
 	[ -d "${dir}/.git" ] && git -C "${dir}" rev-parse -q --verify HEAD >/dev/null || return 0
 	changes=$(git -C "${dir}" status --porcelain)
 	base=$(baseline "${dir}")
@@ -182,7 +184,13 @@ check_local_changes() {
 	elif [ "${base}" != "$(git -C "${dir}" rev-parse HEAD)" ]; then
 		changes="$(git -C "${dir}" log --format='commit %h %s' "${base}..HEAD")"$'\n'"${changes}"
 	fi
-	changes=$(echo "${changes}" | sed '/^$/d')
+	echo "${changes}" | sed '/^$/d'
+}
+
+# Stop if the tree has changes the next checkout would delete
+check_local_changes() {
+	local comp=$1 dir=$2 changes
+	changes=$(local_changes "${dir}")
 	[ -n "${changes}" ] || return 0
 	if [ "${FORCE}" = 1 ]; then
 		echo "WARNING: ${dir}: discarding local changes (-F)" >&2
@@ -205,7 +213,13 @@ check_local_changes() {
 }
 
 src_step() {
-	if [ "${KEEP}" = 1 ]; then echo "keep local sources (-k)"; else echo "checkout ${1:0:12} and patch"; fi
+	if [ "${KEEP}" = 1 ]; then
+		echo "keep local sources (-k)"
+	elif [ "${AUTO}" = 1 ] && [ -n "$(baseline "$2")" ] && [ -n "$(local_changes "$2")" ]; then
+		echo "keep local changes"
+	else
+		echo "checkout ${1:0:12} and patch"
+	fi
 }
 
 # Check out and patch a tree, or with -k, use it as it is
@@ -217,6 +231,13 @@ prepare_tree() {
 		[ -n "${base}" ] || die "${dir}: no tree patched by build_ipl.sh, run once without -k"
 		echo "  keep ${dir} ($(git -C "${dir}" rev-list --count "${base}..HEAD") commits," \
 			"$(git -C "${dir}" status --porcelain | wc -l) changed files since the patches)"
+		return 0
+	fi
+	# -a: a tree with local changes is built as it is, and the run says so
+	if [ "${AUTO}" = 1 ] && [ -n "$(baseline "${dir}")" ] && [ -n "$(local_changes "${dir}")" ]; then
+		echo "Modified source: ipl ${comp}: $(local_changes "${dir}" | wc -l) local change(s), built as they are, in ${dir}"
+		[ -z "${RDK_NOTES:-}" ] || echo "ipl ${comp}: local changes in ${dir}" >> "${RDK_NOTES}"
+		KEPT="${KEPT:+${KEPT}, }${comp}"
 		return 0
 	fi
 	check_local_changes "${comp}" "${dir}"
@@ -266,6 +287,8 @@ write_info() {
 		echo "| U-Boot | \`${UBOOT_REV}\` (\`${machine}_defconfig\`) |"
 		if [ "${KEEP}" = 1 ]; then
 			echo "| Sources | **\`-k\`: work tree as is, may differ from the patches** |"
+		elif [ -n "${KEPT}" ]; then
+			echo "| Sources | **local changes in ${KEPT}: work tree as is, differs from the patches** |"
 		else
 			echo "| Sources | release commits + \`series\` patches |"
 		fi
@@ -349,13 +372,14 @@ build_board() {
 	local out=${OUT_DIR}/${machine}
 	mkdir -p "${src}"
 
+	KEPT=""
 	log "[${machine}] Options: ${FEATURES}"
 	echo "  TF-A options: ${tfa_opts:-none}"
 
-	log "[${machine}] U-Boot: $(src_step "${UBOOT_REV}")"
+	log "[${machine}] U-Boot: $(src_step "${UBOOT_REV}" "${uboot}")"
 	prepare_tree u-boot "${UBOOT_URL}" "${UBOOT_REV}" "${uboot}"
 
-	log "[${machine}] TF-A: $(src_step "${TFA_REV}")"
+	log "[${machine}] TF-A: $(src_step "${TFA_REV}" "${tfa}")"
 	prepare_tree trusted-firmware-a "${TFA_URL}" "${TFA_REV}" "${tfa}"
 
 	# The sources are ready, so the previous output can be replaced now
@@ -405,12 +429,15 @@ build_board() {
 }
 
 KEEP=0
+AUTO=0
 FORCE=0
-while getopts "c:f:kFh" opt; do
+KEPT=""
+while getopts "c:f:kaFh" opt; do
 	case "${opt}" in
 	c) FEATURES_FILE=${OPTARG} ;;
 	f) FEATURES_ARG=${OPTARG} ;;
 	k) KEEP=1 ;;
+	a) AUTO=1 ;;
 	F) FORCE=1 ;;
 	h) usage 0 ;;
 	*) usage 1 ;;

@@ -3,8 +3,11 @@
 # patches, config fragments and default environment from patches/u-boot. This
 # target only builds and writes nothing to the board.
 #
-# This target owns UBOOT_SRC_DIR and resets it on every build. It uses only a
-# new or empty directory, or a clone it marked as its own.
+# This target owns UBOOT_SRC_DIR. It uses only a new or empty directory, or a
+# clone it marked as its own. A build checks out UBOOT_SRCREV and applies the
+# patches, unless the tree was changed since the last time it did that. A
+# changed tree is built as it is, with a note. 'uboot fetch' goes back to a
+# clean checkout.
 
 UBOOT_PATCH_DIR="${BOARD_DIR}/patches/u-boot"
 # Where CONFIG_ENV_SOURCE_FILE="sparrowhawk" finds the environment.
@@ -72,11 +75,27 @@ uboot_src_state() {
 
 uboot_require_managed() {
 	[ "$(uboot_src_state)" = managed ] ||
-		die "${UBOOT_SRC_DIR} is not a U-Boot clone made by this target, which resets it on every build; point UBOOT_SRC_DIR to a new or empty directory"
+		die "${UBOOT_SRC_DIR} is not a U-Boot clone made by this target, which may reset it; point UBOOT_SRC_DIR to a new or empty directory"
+}
+
+# The state of the patched tree as one hash: HEAD, the tracked files and the
+# environment file, which is not tracked.
+uboot_tree_state() {
+	{ git -C "${UBOOT_SRC_DIR}" rev-parse HEAD; git -C "${UBOOT_SRC_DIR}" diff HEAD
+	  cat "${UBOOT_SRC_DIR}/${UBOOT_ENV_FILE}"; } 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
+uboot_state_file() { echo "${UBOOT_SRC_DIR}/.git/rdk-state"; }
+
+# True when the user changed the tree after this target patched it.
+uboot_modified() {
+	[ "$(uboot_src_state)" = managed ] && [ -f "$(uboot_state_file)" ] &&
+		[ "$(uboot_tree_state)" != "$(cat "$(uboot_state_file)")" ]
 }
 
 uboot_reset_tree() {
 	uboot_require_managed
+	rm -f "$(uboot_state_file)"
 	git -C "${UBOOT_SRC_DIR}" checkout -q -f "${UBOOT_SRCREV}" || die "checkout ${UBOOT_SRCREV} failed"
 	git -C "${UBOOT_SRC_DIR}" clean -qxfd || die "git clean failed"
 }
@@ -100,12 +119,12 @@ uboot_fetch() {
 	uboot_reset_tree
 }
 
-uboot_build() {
-	local p frags=() f cc dir
+# Check out UBOOT_SRCREV, apply the patches and the environment, and record
+# the result, so later edits show as changes.
+uboot_prepare() {
+	local p
 
-	uboot_check_tools
 	uboot_fetch
-
 	# Apply the patches as working-tree changes, in series order.
 	while read -r p || [ -n "${p}" ]; do
 		case "${p}" in ""|\#*) continue ;; esac
@@ -114,6 +133,18 @@ uboot_build() {
 	done < "${UBOOT_PATCH_DIR}/series"
 	install -m 644 "${UBOOT_PATCH_DIR}/sparrowhawk.env" "${UBOOT_SRC_DIR}/${UBOOT_ENV_FILE}" || exit 1
 	echo "  env: ${UBOOT_PATCH_DIR}/sparrowhawk.env"
+	uboot_tree_state > "$(uboot_state_file)"
+}
+
+uboot_build() {
+	local frags=() f cc dir
+
+	uboot_check_tools
+	if uboot_modified; then
+		note_modified "u-boot" "changed since it was patched, built as it is, in ${UBOOT_SRC_DIR} ('uboot fetch' discards the changes)"
+	else
+		uboot_prepare
+	fi
 
 	# Start from a fresh build directory. Only a directory this target marked
 	# as its own is removed.
@@ -193,7 +224,7 @@ target_uboot() {
 	echo "Output directory: ${UBOOT_OUTPUT_DIR}"
 	case "${1:-all}" in
 		all)   uboot_build ;;
-		fetch) uboot_fetch ;;
+		fetch) uboot_prepare ;;
 		clean) uboot_clean ;;
 		*)     die "uboot: unknown sub-command '$1' (one of: all fetch clean)" ;;
 	esac

@@ -8,6 +8,13 @@ info() { echo "    $*"; }
 warn() { echo "Warning: $*" >&2; }
 die()  { echo "Error: $*" >&2; exit 1; }
 
+# Say that <label> builds from sources the user changed. 'all' and the menu
+# repeat these lines at the end of a run.
+note_modified() {
+	echo "Modified source: $1: $2"
+	[ -z "${RDK_NOTES:-}" ] || echo "$1: $2" >> "${RDK_NOTES}"
+}
+
 banner() {
 	echo '|============================================|'
 	printf '| %-42s |\n' "$*"
@@ -106,11 +113,28 @@ git_is_dirty() {
 	[ -n "$(git -C "$1" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
 
+# True when HEAD of <dir> has commits on top of <rev>.
+git_is_ahead() {
+	[ "$(git -C "$1" rev-parse -q --verify HEAD 2>/dev/null)" != "$2" ] &&
+		git -C "$1" merge-base --is-ancestor "$2" HEAD 2>/dev/null
+}
+
+# The local work in <dir> on top of <rev>, as "2 local commits, 3 changed files".
+git_local_summary() {
+	local dir="$1" rev="$2" n=0 m s=""
+	! git_is_ahead "${dir}" "${rev}" || n="$(git -C "${dir}" rev-list --count "${rev}..HEAD" 2>/dev/null)"
+	m="$(git -C "${dir}" status --porcelain --untracked-files=no 2>/dev/null | wc -l)"
+	[ "${n:-0}" = 0 ] || s="${n} local commit(s)"
+	[ "${m}" = 0 ] || s+="${s:+, }${m} changed file(s)"
+	echo "${s}"
+}
+
 # Make <dir> a checkout of <url> at <rev>, or at the tip of <branch> if <rev>
-# is empty. Clone it if it is missing. A clone with local changes is never
-# moved to another commit. The function stops instead.
+# is empty. Clone it if it is missing. The user's work is never thrown away.
+# Changed files and commits on top of <rev> are built as they are, with a
+# note. Work that is not based on <rev> stops the build.
 git_ensure_rev() {
-	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" have origin
+	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" have origin last
 
 	if [ ! -d "${dir}/.git" ]; then
 		if [ -e "${dir}" ] && [ -n "$(ls -A "${dir}" 2>/dev/null)" ]; then
@@ -151,9 +175,26 @@ git_ensure_rev() {
 
 	git_unshallow "${dir}" || return 1
 	have="$(git -C "${dir}" rev-parse -q --verify HEAD 2>/dev/null)"
+	# The commit this tool checked out last. HEAD somewhere else is the user's.
+	last="$(git -C "${dir}" config --local --get rdk.pin 2>/dev/null)"
 	if [ "${have}" = "${rev}" ]; then
+		git -C "${dir}" config --local rdk.pin "${rev}"
 		echo "${label}: at ${rev}"
+		! git_is_dirty "${dir}" ||
+			note_modified "${label}" "$(git_local_summary "${dir}" "${rev}") in ${dir}"
 		return 0
+	fi
+	if [ -n "${have}" ] && git_is_ahead "${dir}" "${rev}"; then
+		echo "${label}: based on ${rev}"
+		note_modified "${label}" "$(git_local_summary "${dir}" "${rev}") in ${dir}"
+		return 0
+	fi
+	if [ -n "${have}" ] && [ -n "${last}" ] && [ "${have}" != "${last}" ] && ! git_is_dirty "${dir}"; then
+		echo "Error: ${label} in ${dir} is at ${have}," >&2
+		echo "       which is your own commit and is not based on the pinned ${rev}." >&2
+		echo "       Nothing was changed. Either rebase your commits onto the pinned commit, or" >&2
+		echo "       build the tree as it is with an empty pin, as in KERNEL_REV= ./build.sh ..." >&2
+		return 1
 	fi
 	if [ -n "${have}" ] && git_is_dirty "${dir}"; then
 		echo "Error: ${label} in ${dir} has local changes and is at" >&2
@@ -164,7 +205,8 @@ git_ensure_rev() {
 	fi
 	git_fetch_rev "${dir}" "${rev}" || return 1
 	echo "${label}: checking out ${rev}"
-	git -C "${dir}" checkout -q --detach "${rev}"
+	git -C "${dir}" checkout -q --detach "${rev}" &&
+		git -C "${dir}" config --local rdk.pin "${rev}"
 }
 
 # Reset <dir> to a pristine checkout of its current commit, without re-cloning.

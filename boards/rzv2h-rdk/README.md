@@ -36,7 +36,7 @@ the default mode is remoteproc. `IPL_FEATURES="<options>"` or
 
 | Sub-command | What it does |
 |---|---|
-| `all` | checks out and patches the sources, then builds. It stops if the sources have local changes |
+| `all` | checks out and patches the sources, then builds. It builds a source tree with local changes as it is and says so |
 | `keep` | rebuilds the sources as they are |
 | `force` | discards local changes, then does what `all` does |
 | `clean` | removes the output and keeps the sources |

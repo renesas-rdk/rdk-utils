@@ -10,7 +10,8 @@
 IPL_WORK_DIR="$(abspath "${IPL_WORK_DIR:-${WORKSPACE_DIR}/ipl-work}")"
 IPL_OUT_DIR="$(abspath "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}")"
 
-# all checks out, patches and builds. It stops if IPL_WORK_DIR has local changes.
+# all checks out, patches and builds. A source tree with local changes is
+# built as it is, and the run says so.
 # keep rebuilds IPL_WORK_DIR as it is. force discards local changes first.
 # clean removes IPL_OUT_DIR and keeps the sources.
 target_ipl() {
@@ -19,7 +20,7 @@ target_ipl() {
 	[ -z "${IPL_FEATURES_FILE:-}" ] || opts+=(-c "$(abspath "${IPL_FEATURES_FILE}")")
 	[ -z "${IPL_FEATURES:-}" ] || opts+=(-f "${IPL_FEATURES}")
 	case "${1:-all}" in
-		all)   ;;
+		all)   opts+=(-a) ;;
 		keep)  opts+=(-k) ;;
 		force) opts+=(-F) ;;
 		clean)

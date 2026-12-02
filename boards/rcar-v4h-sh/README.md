@@ -38,6 +38,10 @@ Before that, U-Boot imports `/boot/uEnv.txt`. Set these variables there:
 
 [boot/uEnv.txt](boot/uEnv.txt) is a template with its settings commented out.
 
+`uboot` checks out the pinned U-Boot and applies the patches. If you change the
+U-Boot tree in the workspace afterwards, `uboot` builds it as it is and says
+so. `uboot fetch` goes back to the pinned, patched tree.
+
 `uboot` and `ipl` only build files. Nothing in this repository writes the
 board's flash.
 

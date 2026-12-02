@@ -292,8 +292,11 @@ menu_run_bg() {
 
 # Tell the user how a background run ended. On failure, offer the log.
 menu_result() {
-	local rc="$1" log="$2" step view why text
+	local rc="$1" log="$2" step view why text mod
 	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
+	# Sources the user changed in the workspace, which this run built.
+	mod="$(grep -a '^Modified source: ' "${log}" | sed 's/^Modified source: //; s/: .*//' | sort -u | paste -sd, | sed 's/,/, /g')"
+	[ -z "${mod}" ] || mod="$(menu_kv "Modified" "${mod} (built with your changes)")\n"
 	if [ "${MENU_STOPPED:-0}" = 1 ]; then
 		text="Stopped by you.\n\n$(menu_kv Command "${MENU_LINE}")\n"
 		[ -z "${step}" ] || text+="$(menu_kv "Stopped in" "${step}")\n"
@@ -311,7 +314,7 @@ menu_result() {
 				[ -z "$(menu_built)" ] || text+="$(menu_kv Built "$(menu_built)")\n$(menu_kv Output "$(menu_path "${DEPLOY_DIR}")")\n"
 				;;
 		esac
-		text+="$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
+		text+="${mod}$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
 		MENU_TITLE="${MENU_TITLE}: finished" menu_msg "${text}"
 		return 0
 	fi
@@ -322,7 +325,7 @@ menu_result() {
 	why="${why//\\/\\\\}"
 	text="Failed.\n\n${why}\n\n$(menu_kv Command "${MENU_LINE}")\n"
 	[ -z "${step}" ] || text+="$(menu_kv Step "${step}")\n"
-	text+="$(menu_kv "Exit code" "${rc}")\n$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
+	text+="${mod}$(menu_kv "Exit code" "${rc}")\n$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
 	if MENU_TITLE="${MENU_TITLE}: failed" menu_ask "${text}" --yes-label "View log" --no-label "Back"; then
 		view="$(mktemp)"
 		tail -n 500 "${log}" | tr -cd '[:print:]\n\t' > "${view}"
