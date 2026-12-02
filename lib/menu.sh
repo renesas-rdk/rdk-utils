@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Interactive menu (whiptail), organised by task for someone new to the repo.
+# Interactive menu (dialog), organised by task for someone new to the repo.
 # No build logic: every entry assembles a build.sh command, shows it, runs it
 # behind a progress bar (output in workspace/<board>/logs/) and comes back.
 # Remembered between runs in workspace/.last (readable by its owner only):
@@ -8,7 +8,7 @@
 # running.
 #
 # Layout: every dialog is MENU_W wide and as high as its text. Text is folded
-# here, at word boundaries, so whiptail never breaks a line itself; fields are
+# here, at word boundaries, so dialog never breaks a line itself; fields are
 # "Label:" in a MENU_KW column; paths are shown relative to the repository,
 # which the line above the dialog names.
 
@@ -64,9 +64,12 @@ menu_last_del() {
 MENU_W=76
 MENU_KW=14
 
-# whiptail with its answer on stdout.
-# MENU_TITLE names the screen.
-menu_wt() { whiptail --title "${MENU_TITLE:-rdk-utils}" --backtitle "rdk-utils in ${RDK_ROOT}" "$@" 3>&1 1>&2 2>&3; }
+# dialog with its answer on stdout. MENU_TITLE names the screen. The text is
+# shown as it is passed: line breaks and runs of spaces are kept.
+menu_dlg() {
+	dialog --title " ${MENU_TITLE:-rdk-utils} " --backtitle "rdk-utils in ${RDK_ROOT}   (keys or mouse)" \
+		--cr-wrap --no-collapse "$@" 3>&1 1>&2 2>&3
+}
 
 # <path> relative to the repository when it is below it.
 menu_path() {
@@ -85,40 +88,40 @@ menu_kv() {
 	done < <(printf '%s\n' "$2" | fold -s -w $((MENU_W - 6 - MENU_KW)) | sed 's/ *$//')
 }
 
-# menu_fit <text> <rows below the text> [<list rows>]
+# menu_fit <text> <rows around the text> [<list rows>]
 # Fold <text> into MENU_T and size the dialog: MENU_H high, with a list of
 # MENU_N rows. Both shrink to the terminal; the list then scrolls.
 menu_fit() {
-	local below="$2" list="${3:-0}" rows lines
+	local around="$2" list="${3:-0}" rows lines
 	MENU_T="$(printf '%b' "$1" | fold -s -w $((MENU_W - 6)) | sed 's/ *$//')"
 	lines="$(printf '%s\n' "${MENU_T}" | wc -l)"
 	rows="$(tput lines 2>/dev/null)" || rows=24
 	MENU_N="${list}"
-	MENU_H=$((lines + below + list))
-	if [ "${MENU_H}" -gt $((rows - 2)) ]; then
-		MENU_N=$((list - (MENU_H - (rows - 2))))
+	MENU_H=$((lines + around + list))
+	if [ "${MENU_H}" -gt $((rows - 3)) ]; then
+		MENU_N=$((list - (MENU_H - (rows - 3))))
 		[ "${MENU_N}" -ge 3 ] || MENU_N=3
 		[ "${list}" -gt 0 ] || MENU_N=0
-		MENU_H=$((rows - 2))
+		MENU_H=$((rows - 3))
 	fi
 }
 
-# menu_msg <text>, menu_ask <text> [whiptail options]: message and yes/no.
-menu_msg() { menu_fit "$1" 6; menu_wt --msgbox "${MENU_T}" "${MENU_H}" "${MENU_W}"; }
+# menu_msg <text>, menu_ask <text> [dialog options]: message and yes/no.
+menu_msg() { menu_fit "$1" 4; menu_dlg --msgbox "${MENU_T}" "${MENU_H}" "${MENU_W}"; }
 menu_ask() {
 	local text="$1"
 	shift
-	menu_fit "${text}" 6
-	menu_wt "$@" --yesno "${MENU_T}" "${MENU_H}" "${MENU_W}"
+	menu_fit "${text}" 4
+	menu_dlg "$@" --yesno "${MENU_T}" "${MENU_H}" "${MENU_W}"
 }
 
-# menu_list <text> [whiptail options] -- <tag> <item>...
-# A list as wide as the text above it, so both start in the same column.
+# menu_list <text> [dialog options] -- <tag> <item>...
+# The list fills the width of the dialog, whatever the length of its entries.
 menu_list() {
 	local text="$1" opts=() items=() tagw=0 notags=0 i w
 	shift
 	while [ $# -gt 0 ] && [ "$1" != -- ]; do
-		[ "$1" != --notags ] || notags=1
+		[ "$1" != --no-tags ] || notags=1
 		opts+=("$1")
 		shift
 	done
@@ -128,16 +131,15 @@ menu_list() {
 		for ((i = 0; i < ${#items[@]}; i += 2)); do
 			[ "${#items[i]}" -le "${tagw}" ] || tagw="${#items[i]}"
 		done
-		tagw=$((tagw + 2))
+		tagw=$((tagw + 1))
 	fi
 	w=$((MENU_W - 8 - tagw))
 	for ((i = 1; i < ${#items[@]}; i += 2)); do
-		[ "${notags}" = 1 ] || items[i]=" ${items[i]}"
 		[ "${#items[i]}" -le "${w}" ] || items[i]="${items[i]:0:w-3}..."
 		items[i]="$(printf "%-${w}s" "${items[i]}")"
 	done
-	menu_fit "${text}" 7 $((${#items[@]} / 2))
-	menu_wt "${opts[@]}" --menu "${MENU_T}" "${MENU_H}" "${MENU_W}" "${MENU_N}" "${items[@]}"
+	menu_fit "${text}" 6 $((${#items[@]} / 2))
+	menu_dlg "${opts[@]}" --menu "${MENU_T}" "${MENU_H}" "${MENU_W}" "${MENU_N}" "${items[@]}"
 }
 
 # What a sub-command does, for the "one part" list.
@@ -173,31 +175,45 @@ menu_stages() {
 	esac | grep .
 }
 
-# Run the command with its output in <log>, behind a progress bar. The bar
-# moves one step per stage ("==> <board>: <stage>" in the log); the last log
-# line shows that a long stage is still alive. Sets MENU_TIME.
+menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
+
+# Run the command with its output in <log>, behind a progress screen: every
+# stage with its state and time ("==> <board>: <stage>" in the log starts
+# one), and the last log line, which shows that a long stage is still alive.
+# Sets MENU_TIME.
 menu_run_bg() {
-	local log="$1" pid n i=0 j name last el start="${SECONDS}" stages=() w=$((MENU_W - 6))
+	local log="$1" pid n i=0 j name last now text start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
 	shift
 	stages=("$@")
 	n="${#stages[@]}"
+	began[0]="${start}"
 	mkdir -p "$(dirname "${log}")" || return 1
 	env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > "${log}" 2>&1 < /dev/null &
 	pid=$!
 	while kill -0 "${pid}" 2>/dev/null; do
+		now="${SECONDS}"
 		name="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
-		for ((j = 0; j < n; j++)); do
-			[ "${stages[j]}" != "${name}" ] || i="${j}"
+		for ((j = i + 1; j < n; j++)); do
+			[ "${stages[j]}" = "${name}" ] || continue
+			# Stages in between ran too quickly to be seen.
+			while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
 		done
-		last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//' | cut -c1-"${w}")"
-		el=$((SECONDS - start))
-		printf "XXX\n%d\n%-$((w - 12))s%12s\n\n%s\nXXX\n" $((i * 100 / n)) \
-			"Step $((i + 1)) of ${n}: ${stages[i]}" "$(printf '%d min %02d s' $((el / 60)) $((el % 60)))" "${last}"
+		text=""
+		for ((j = 0; j < n; j++)); do
+			if [ "${j}" -lt "${i}" ]; then
+				text+="$(printf '  %-9s%-14s%s' done "${stages[j]}" "$(menu_time $((began[j + 1] - began[j])))")\n"
+			elif [ "${j}" = "${i}" ]; then
+				text+="$(printf '  %-9s%-14s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))")\n"
+			else
+				text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
+			fi
+		done
+		last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
+		printf 'XXX\n%d\n%b\n  %s\nXXX\n' $((i * 100 / n)) "${text}" "${last}"
 		sleep 1
-	done | whiptail --title "${MENU_TITLE}: running" --backtitle "Ctrl-C stops the run and leaves the menu" \
-		--gauge "Starting...\n\n " 9 "${MENU_W}" 0
-	el=$((SECONDS - start))
-	MENU_TIME="$(printf '%d min %02d s' $((el / 60)) $((el % 60)))"
+	done | dialog --title " ${MENU_TITLE}: running " --backtitle "Ctrl-C stops the run and leaves the menu" \
+		--cr-wrap --no-collapse --gauge "  Starting..." $((n + 8)) "${MENU_W}" 0
+	MENU_TIME="$(menu_time $((SECONDS - start)))"
 	wait "${pid}"
 }
 
@@ -227,10 +243,10 @@ menu_result() {
 	text="Failed.\n\n${why}\n\n$(menu_kv Command "${MENU_LINE}")\n"
 	[ -z "${step}" ] || text+="$(menu_kv Step "${step}")\n"
 	text+="$(menu_kv "Exit code" "${rc}")\n$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
-	if MENU_TITLE="${MENU_TITLE}: failed" menu_ask "${text}" --yes-button "View log" --no-button "Back"; then
+	if MENU_TITLE="${MENU_TITLE}: failed" menu_ask "${text}" --yes-label "View log" --no-label "Back"; then
 		view="$(mktemp)"
 		tail -n 500 "${log}" | tr -cd '[:print:]\n\t' > "${view}"
-		whiptail --title "${log##*/} (last 500 lines)" --scrolltext --textbox "${view}" \
+		dialog --title " ${log##*/} (end of the log) " --exit-label "Back" --tailbox "${view}" \
 			$(($(tput lines 2>/dev/null || echo 24) - 2)) $(($(tput cols 2>/dev/null || echo 80) - 2))
 		rm -f "${view}"
 	fi
@@ -243,7 +259,7 @@ menu_result() {
 menu_go() {
 	local mode="$1" why="$3" rc log rule stages=()
 	local MENU_TITLE="$2"
-	menu_ask "${why}\n\n$(menu_kv Command "${MENU_LINE}")" --yes-button "Run" --no-button "Back" || return 1
+	menu_ask "${why}\n\n$(menu_kv Command "${MENU_LINE}")" --yes-label "Run" --no-label "Back" || return 1
 	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
 		menu_msg "Dry run, not started.\n\n$(menu_kv Command "${MENU_LINE}")"
 		return 0
@@ -299,13 +315,13 @@ menu_built_variant() {
 menu_pick_board() {
 	local items=() b
 	for b in $(board_names); do items+=("${b}" "$(board_description "${b}")"); done
-	MENU_TITLE="Board" menu_list "Which board are you building for?" ${1:+--default-item "$1"} --cancel-button "Back" -- "${items[@]}"
+	MENU_TITLE="Board" menu_list "Which board are you building for?" ${1:+--default-item "$1"} --cancel-label "Back" -- "${items[@]}"
 }
 
 menu_pick_variant() {
 	local items=(none "Standard kernel") v
 	for v in "${VARIANTS[@]}"; do items+=("$(rec_field "${v}" 1)" "$(rec_field "${v}" 3)"); done
-	MENU_TITLE="Kernel type" menu_list "Kernel type for the next build" --notags --default-item "${1:-none}" --cancel-button "Back" -- "${items[@]}"
+	MENU_TITLE="Kernel type" menu_list "Kernel type for the next build" --no-tags --default-item "${1:-none}" --cancel-label "Back" -- "${items[@]}"
 }
 
 # menu_pick_part: target and sub-command of one part; "<target> <sub>" on stdout.
@@ -315,7 +331,7 @@ menu_pick_part() {
 		case "${t}" in all | clean | verify) continue ;; esac
 		items+=("${t}" "$(target_desc "${t}")")
 	done
-	target="$(MENU_TITLE="Rebuild one part" menu_list "Which part do you want to rebuild?" --cancel-button "Back" -- "${items[@]}")" || return 1
+	target="$(MENU_TITLE="Rebuild one part" menu_list "Which part do you want to rebuild?" --cancel-label "Back" -- "${items[@]}")" || return 1
 	subs="$(target_subs "${target}")"
 	# shellcheck disable=SC2086
 	set -- ${subs}
@@ -325,41 +341,40 @@ menu_pick_part() {
 	fi
 	items=()
 	for s in "$@"; do items+=("${s}" "${MENU_SUB_DESC[${s}]:-}"); done
-	s="$(MENU_TITLE="Rebuild one part: ${target}" menu_list "What should be done with ${target}?" --cancel-button "Back" -- "${items[@]}")" || return 1
+	s="$(MENU_TITLE="Rebuild one part: ${target}" menu_list "What should be done with ${target}?" --cancel-label "Back" -- "${items[@]}")" || return 1
 	echo "${target} ${s}"
 }
 
 # Ask where the board is and try the login; set MENU_HOST, MENU_REMOTE and
 # MENU_ENV/MENU_ARGS/MENU_LINE for install.
 menu_ask_install() {
-	local board="$1" variant="$2" host pass out hint saved first=1 no=()
+	local board="$1" variant="$2" host pass out hint saved first=1 no=() form=()
 	local MENU_TITLE="Put the build on a board"
 	host="$(menu_last_get "host.${board}")"
 	saved="$(menu_last_get "pass.${board}")"
 	while :; do
-		# A retry starts from what was typed, to correct it.
-		menu_fit "Address of the board, as <user>@<ip>, for example ubuntu@192.168.1.20.\nThe board must be on and reachable over ssh." 7
-		host="$(menu_wt --cancel-button "Back" --inputbox "${MENU_T}" "${MENU_H}" "${MENU_W}" "${host}")" || return 1
-		host="${host//[[:space:]]/}"
+		# A retry starts from what was typed, to correct it. The remembered
+		# password is offered once, for the address it belongs to.
+		pass=""
+		[ "${first}" = 0 ] || [ "${host}" != "$(menu_last_get "host.${board}")" ] || pass="${saved}"
+		first=0
+		hint="Leave the password empty to log in with your ssh key."
+		[ -z "${pass}" ] || hint="The remembered password is filled in."
+		menu_fit "Where is the board? It must be on and reachable over ssh.\n\nAddress is <user>@<ip>, for example ubuntu@192.168.1.20. The password is also used for sudo. ${hint}" 7 2
+		mapfile -t form < <(menu_dlg --cancel-label "Back" --insecure --mixedform "${MENU_T}" "${MENU_H}" "${MENU_W}" 2 \
+			"Address:" 1 1 "${host}" 1 "${MENU_KW}" $((MENU_W - 10 - MENU_KW)) 200 0 \
+			"Password:" 2 1 "${pass}" 2 "${MENU_KW}" $((MENU_W - 10 - MENU_KW)) 200 1)
+		[ "${#form[@]}" -gt 0 ] || return 1
+		host="${form[0]//[[:space:]]/}"
+		pass="${form[1]:-}"
 		[ -n "${host}" ] || return 1
 		if ! [[ "${host}" =~ ^[A-Za-z_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.:-]*$ ]]; then
 			menu_msg "\"${host}\" is not an address of a board.\n\nWrite the user name on the board, an @, then the IP address or host name of the board, for example ubuntu@192.168.1.20."
 			continue
 		fi
-		# The remembered password is offered once, for the address it belongs to.
-		pass=""
-		[ "${first}" = 0 ] || [ "${host}" != "$(menu_last_get "host.${board}")" ] || pass="${saved}"
-		first=0
-		if [ -n "${pass}" ]; then
-			menu_fit "Password of ${host} (also used for sudo).\nThe remembered password is filled in: press Enter to use it." 7
-		else
-			menu_fit "Password of ${host} (also used for sudo).\nLeave empty to use your ssh key." 7
-		fi
-		pass="$(menu_wt --cancel-button "Back" --passwordbox "${MENU_T}" "${MENU_H}" "${MENU_W}" "${pass}")" || return 1
 		# Login and sudo are tried now, not after the questions and the packing.
-		# TERM=ansi: on xterm an infobox is wiped as soon as whiptail exits.
 		[ "${MENU_DRY_RUN:-0}" = 1 ] ||
-			TERM=ansi whiptail --title "${MENU_TITLE}" --infobox "Checking login and sudo on ${host}..." 7 "${MENU_W}"
+			menu_dlg --infobox "Checking login and sudo on ${host}..." 3 "${MENU_W}"
 		if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
 			MENU_REMOTE="not checked (dry run)"
 			break
@@ -375,7 +390,7 @@ menu_ask_install() {
 			*)                     hint="No answer from ${host#*@}: check the IP address, the network cable and that the board has booted." ;;
 		esac
 		menu_ask "The board cannot be used yet. Nothing was copied.\n\n${out:-The check failed.}\n\n${hint}" \
-			--yes-button "Try again" --no-button "Back" || return 1
+			--yes-label "Try again" --no-label "Back" || return 1
 	done
 	MENU_HOST="${host}"
 	if [ "${MENU_DRY_RUN:-0}" != 1 ]; then
@@ -422,7 +437,7 @@ menu_settings() {
 		done
 		[ "${#items[@]}" -gt 0 ] || { menu_msg "This board has no settings."; return 0; }
 		pick="$(MENU_TITLE="Settings" menu_list "They apply to the next build and are remembered." \
-			--notags --ok-button "Change" --cancel-button "Back" -- "${items[@]}")" || return 0
+			--no-tags --ok-label "Change" --cancel-label "Back" -- "${items[@]}")" || return 0
 		case "${pick}" in
 			board)
 				return 10
@@ -441,7 +456,7 @@ menu_settings() {
 					IFS=',' read -r -a choices <<< "$(rec_field "${o}" 4)"
 					for v in "${choices[@]}"; do items+=("${v}" ""); done
 					v="$(MENU_TITLE="Settings: ${name}" menu_list "$(rec_field "${o}" 2)" --default-item "${opt[${name}]}" \
-						--cancel-button "Back" -- "${items[@]}")" || continue
+						--cancel-label "Back" -- "${items[@]}")" || continue
 					opt["${name}"]="${v}"
 					menu_last_set "opt.${BOARD}.${name}" "${v}"
 				done
@@ -493,14 +508,14 @@ menu_board() {
 			4   "Rebuild one part only         kernel, modules, ..."
 			5   "Change kernel options         menuconfig"
 			6   "Delete the build output       sources are kept"
-			" " "$(printf '%*s' $((MENU_W - 13)) '' | tr ' ' '-')"
+			"-" "$(printf '%*s' $((MENU_W - 10)) '' | tr ' ' '-')"
 			S   "Settings                      board, kernel type, options"
 			T   "Check this PC                 install missing tools"
 		)
 
 		# The tags number the entries; they map to tasks below.
-		key="$(MENU_TITLE="rdk-utils: ${board}" menu_list "${text}" --default-item "${key}" --ok-button "Select" \
-			--cancel-button "Exit" -- "${items[@]}")" || return 0
+		key="$(MENU_TITLE="rdk-utils: ${board}" menu_list "${text}" --default-item "${key}" --ok-label "Select" \
+			--cancel-label "Exit" -- "${items[@]}")" || return 0
 		task="${tasks[${key}]:-}"
 
 		case "${task}" in
@@ -550,10 +565,19 @@ menu_board() {
 	done
 }
 
+# The menu needs dialog, which Ubuntu does not install by default: offer it.
+menu_need_dialog() {
+	command -v dialog >/dev/null 2>&1 && return 0
+	echo "The menu needs the package 'dialog', which is not installed."
+	DOCTOR_PKGS=(dialog)
+	doctor_install && command -v dialog >/dev/null 2>&1 && return 0
+	die "no menu without dialog (sudo apt install dialog); './build.sh help' lists the commands"
+}
+
 menu_run() {
 	local board next rc
 
-	command -v whiptail >/dev/null || die "the menu needs whiptail (apt install whiptail); or run './build.sh help'"
+	menu_need_dialog
 	board="$(menu_last_get board)"
 	if ! board_exists "${board}"; then
 		if [ "$(board_names | wc -l)" = 1 ]; then

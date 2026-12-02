@@ -10,7 +10,7 @@ declare -gA DOCTOR_PKG=(
 	[make]=make [gcc]=gcc [bc]=bc [bison]=bison [flex]=flex [perl]=perl [git]=git
 	[curl]=curl [tar]=tar [bzip2]=bzip2 [xz]=xz-utils [gzip]=gzip [patch]=patch
 	[cpio]=cpio [depmod]=kmod [modinfo]=kmod [strings]=binutils [python3]=python3
-	[sha256sum]=coreutils [whiptail]=whiptail [mkimage]=u-boot-tools [dtc]=device-tree-compiler
+	[sha256sum]=coreutils [dialog]=dialog [mkimage]=u-boot-tools [dtc]=device-tree-compiler
 	[fdtoverlay]=device-tree-compiler [unzip]=unzip [swig]=swig [srec_cat]=srecord
 	[rsync]=rsync [python3-config]=python3-dev [aarch64-linux-gnu-gcc]=gcc-aarch64-linux-gnu
 )
@@ -84,10 +84,10 @@ cmd_doctor() {
 			pkgs+=("${h#*|}")
 		fi
 	done
-	if doctor_has whiptail; then
-		echo "  ok       whiptail (menu)"
+	if doctor_has dialog; then
+		echo "  ok       dialog (menu)"
 	else
-		echo "  optional whiptail missing: no interactive menu (apt install whiptail)"
+		echo "  optional dialog missing: no interactive menu (sudo apt install dialog)"
 	fi
 
 	mkdir -p "${RDK_ROOT}/workspace" 2>/dev/null
