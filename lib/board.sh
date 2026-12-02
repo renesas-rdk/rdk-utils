@@ -1,0 +1,188 @@
+# shellcheck shell=bash
+# Board discovery and loading: boards/<board>/board.conf plus the path layout
+# every board shares. See docs/adding-a-board.md for the keys.
+
+# Built-in targets, with their sub-commands and a default description. A board
+# lists them in TARGETS like any other target; an empty field in its record
+# takes the value from here.
+declare -gA BUILTIN_TARGET_SUBS=(
+	[kernel]="all defconfig menuconfig image dtbs modules install clean distclean reset-src"
+	[modules]="all build fetch clean"
+	[boot]="all clean"
+	[deploy]="all clean"
+	[all]=""
+	[clean]=""
+)
+declare -gA BUILTIN_TARGET_DESC=(
+	[kernel]="Linux kernel: Image, device trees, in-tree modules"
+	[modules]="Out-of-tree kernel modules"
+	[boot]="Boot chain"
+	[deploy]="Collect everything built into workspace/<board>/deploy (rootfs layout)"
+	[all]="Everything, in order, ending with deploy"
+	[clean]="Run 'clean' on every target"
+)
+
+board_names() {
+	local f
+	for f in "${RDK_ROOT}"/boards/*/board.conf; do
+		[ -e "${f}" ] || continue
+		basename "$(dirname "${f}")"
+	done
+}
+
+board_exists() { [ -n "$1" ] && [ -f "${RDK_ROOT}/boards/$1/board.conf" ]; }
+
+# Field <n> (1-based) of a "a|b|c" record.
+rec_field() {
+	local IFS='|' f
+	# shellcheck disable=SC2206
+	f=($1)
+	echo "${f[$(($2 - 1))]:-}"
+}
+
+# Load board <name>: board.conf, the environment on top (an exported variable
+# always wins), the shared path layout, then boards/<name>/board.sh.
+board_load() {
+	local name="$1" v
+	local -A env_saved=()
+
+	board_exists "${name}" || die "unknown board '${name}'. Boards: $(board_names | tr '\n' ' ')"
+	BOARD="${name}"
+	BOARD_DIR="${RDK_ROOT}/boards/${name}"
+
+	for v in $(compgen -e); do env_saved["${v}"]="${!v}"; done
+
+	# Defaults a board.conf may leave out.
+	DESCRIPTION="${name}"
+	ARCH=arm64
+	CROSS_COMPILE=aarch64-linux-gnu-
+	KERNEL_URL="" KERNEL_BRANCH="" KERNEL_REV=""
+	DEFCONFIG="" KERNEL_CONFIG_FRAGMENT="" KERNEL_LOCALVERSION=""
+	KERNEL_DTC_FLAGS="" KBUILD_BUILD_USER=ubuntu KBUILD_BUILD_HOST="${name}"
+	GIT_SHALLOW=1
+	TARGETS=() ALL_TARGETS=(kernel modules boot deploy) BOOT_TARGETS=()
+	MODULES=() VARIANTS=() OPTIONS=() HOST_TOOLS=() HOST_HEADERS=()
+	DEPLOY_DTBS=() DEPLOY_STRIP=1
+
+	# shellcheck disable=SC1090,SC1091
+	source "${BOARD_DIR}/board.conf" || die "cannot read ${BOARD_DIR}/board.conf"
+	for v in "${!env_saved[@]}"; do
+		[ "${!v-}" = "${env_saved[${v}]}" ] || printf -v "${v}" '%s' "${env_saved[${v}]}"
+	done
+
+	[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=("${ALL_TARGETS[@]}")
+
+	WORKSPACE_ROOT="$(abspath "${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}")"
+	WORKSPACE_DIR="$(abspath "${WORKSPACE_DIR:-${WORKSPACE_ROOT}/${BOARD}}")"
+	KERNEL_DIR="$(abspath "${KERNEL_DIR:-${WORKSPACE_DIR}/linux}")"
+	KERNEL_MODULES_OUTPUT_DIR="$(abspath "${KERNEL_MODULES_OUTPUT_DIR:-${WORKSPACE_DIR}/kernel-modules}")"
+	EXT_MODULES_SRC_DIR="$(abspath "${EXT_MODULES_SRC_DIR:-${WORKSPACE_DIR}/ext-modules}")"
+	DOWNLOAD_DIR="$(abspath "${DOWNLOAD_DIR:-${WORKSPACE_DIR}/downloads}")"
+	DEPLOY_DIR="$(abspath "${DEPLOY_DIR:-${WORKSPACE_DIR}/deploy}")"
+	export ARCH CROSS_COMPILE BOARD BOARD_DIR RDK_ROOT WORKSPACE_ROOT WORKSPACE_DIR \
+		KERNEL_DIR KERNEL_MODULES_OUTPUT_DIR EXT_MODULES_SRC_DIR DOWNLOAD_DIR \
+		DEPLOY_DIR GIT_SHALLOW
+
+	variant_resolve || exit 1
+
+	if [ -f "${BOARD_DIR}/board.sh" ]; then
+		# shellcheck disable=SC1090,SC1091
+		source "${BOARD_DIR}/board.sh" || die "cannot read ${BOARD_DIR}/board.sh"
+	fi
+}
+
+# Description of board <name> without loading it into this shell.
+board_description() {
+	( DESCRIPTION="$1"
+	  # shellcheck disable=SC1090,SC1091
+	  source "${RDK_ROOT}/boards/$1/board.conf" >/dev/null 2>&1
+	  echo "${DESCRIPTION}" )
+}
+
+# Is <target> one this board has?
+board_has_target() {
+	local t
+	for t in "${TARGETS[@]}" all clean; do
+		[ "$(rec_field "${t}" 1)" = "$1" ] && return 0
+	done
+	return 1
+}
+
+target_names() {
+	local t
+	for t in "${TARGETS[@]}"; do rec_field "${t}" 1; done
+	echo all
+	echo clean
+}
+
+# Sub-commands of <target>, first one is the default.
+target_subs() {
+	local t s
+	for t in "${TARGETS[@]}"; do
+		[ "$(rec_field "${t}" 1)" = "$1" ] || continue
+		s="$(rec_field "${t}" 2)"
+		[ -n "${s}" ] || s="${BUILTIN_TARGET_SUBS[$1]:-all}"
+		echo "${s}"
+		return
+	done
+	echo "${BUILTIN_TARGET_SUBS[$1]:-}"
+}
+
+target_desc() {
+	local t d
+	for t in "${TARGETS[@]}"; do
+		[ "$(rec_field "${t}" 1)" = "$1" ] || continue
+		d="$(rec_field "${t}" 3)"
+		echo "${d:-${BUILTIN_TARGET_DESC[$1]:-}}"
+		return
+	done
+	echo "${BUILTIN_TARGET_DESC[$1]:-}"
+}
+
+#-----------------------------------------------------------------------------
+# Kernel variants
+#-----------------------------------------------------------------------------
+# VARIANTS: "<name>|<CONFIG_LOCALVERSION>|<description>". Fragments:
+# kernel-config/<name>.config, then boards/<board>/kernel-config/<name>.config.
+
+variant_names() {
+	local v
+	for v in "${VARIANTS[@]}"; do rec_field "${v}" 1; done
+}
+
+variant_record() {
+	local v
+	for v in "${VARIANTS[@]}"; do
+		[ "$(rec_field "${v}" 1)" = "$1" ] && { echo "${v}"; return 0; }
+	done
+	return 1
+}
+
+# Fragments of the current KERNEL_VARIANT, in merge order.
+variant_fragments() {
+	local f
+	[ -n "${KERNEL_VARIANT:-}" ] || return 0
+	for f in "${RDK_ROOT}/kernel-config/${KERNEL_VARIANT}.config" \
+		 "${BOARD_DIR}/kernel-config/${KERNEL_VARIANT}.config"; do
+		[ -f "${f}" ] && echo "${f}"
+	done
+}
+
+# Check KERNEL_VARIANT (from --variant or the environment) and set
+# VARIANT_LOCALVERSION.
+variant_resolve() {
+	local rec
+	VARIANT_LOCALVERSION=""
+	export KERNEL_VARIANT="${KERNEL_VARIANT:-}"
+	[ -n "${KERNEL_VARIANT}" ] || return 0
+	if ! rec="$(variant_record "${KERNEL_VARIANT}")"; then
+		echo "Error: board ${BOARD} has no kernel variant '${KERNEL_VARIANT}'." >&2
+		echo "       Variants: $(variant_names | tr '\n' ' ')" >&2
+		return 1
+	fi
+	if [ -z "$(variant_fragments)" ]; then
+		echo "Error: no fragment for variant '${KERNEL_VARIANT}' (kernel-config/${KERNEL_VARIANT}.config)" >&2
+		return 1
+	fi
+	VARIANT_LOCALVERSION="$(rec_field "${rec}" 2)"
+}

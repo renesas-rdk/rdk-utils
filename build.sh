@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+#
+# Single entry point: build the kernel, out-of-tree modules and boot chain of a
+# board described in boards/<board>/. Runs from any directory.
+#
+#   ./build.sh <board> [target] [sub_command] [args...] [--variant <name>]
+#   ./build.sh list | doctor [board] | help [board]
+#
+set -uo pipefail
+
+RDK_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+for _lib in common board kernel modules deploy targets help doctor menu; do
+	# shellcheck disable=SC1090
+	source "${RDK_ROOT}/lib/${_lib}.sh"
+done
+unset _lib
+
+menu_mode=auto
+args=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--variant)   [ $# -ge 2 ] || die "--variant needs a name"; export KERNEL_VARIANT="$2"; shift ;;
+		--variant=*) export KERNEL_VARIANT="${1#*=}" ;;
+		-j)          [ $# -ge 2 ] || die "-j needs a number"; export JOBS="$2"; shift ;;
+		-j*)         export JOBS="${1#-j}" ;;
+		--menu)      menu_mode=yes ;;
+		--no-menu)   menu_mode=no ;;
+		-h|--help)   args=(help "${args[@]}") ;;
+		--)          shift; args+=("$@"); break ;;
+		-*)          die "unknown option '$1' (see ./build.sh help)" ;;
+		*)           args+=("$1") ;;
+	esac
+	shift
+done
+set -- "${args[@]}"
+
+# The menu only opens when asked to, or with no arguments on a terminal: a build
+# started from a script or CI never waits for input.
+if [ "${menu_mode}" = yes ] || { [ "${menu_mode}" = auto ] && [ $# = 0 ] && [ -t 0 ] && [ -t 1 ]; }; then
+	menu_run
+fi
+
+case "${1:-}" in
+	"")
+		usage
+		exit 2
+		;;
+	list)
+		cmd_list
+		;;
+	doctor)
+		cmd_doctor "${2:-}"
+		;;
+	help)
+		if [ -n "${2:-}" ]; then
+			board_load "$2"
+			board_help
+		else
+			usage
+		fi
+		;;
+	*)
+		board_exists "$1" || { echo "Error: unknown board or command '$1'" >&2; echo >&2; usage >&2; exit 2; }
+		board_load "$1"
+		target="${2:-all}"
+		if [ "${target}" = help ]; then
+			board_help
+			exit 0
+		fi
+		shift 2 || shift
+		run_target "${target}" "$@"
+		;;
+esac

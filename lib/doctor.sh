@@ -1,0 +1,107 @@
+# shellcheck shell=bash
+# doctor: report every missing host tool at once; non-zero if any is missing.
+
+# Debian/Ubuntu package that provides a tool, for the install hint.
+declare -gA DOCTOR_PKG=(
+	[make]=make [gcc]=gcc [bc]=bc [bison]=bison [flex]=flex [perl]=perl [git]=git
+	[curl]=curl [tar]=tar [bzip2]=bzip2 [xz]=xz-utils [gzip]=gzip [patch]=patch
+	[cpio]=cpio [depmod]=kmod [modinfo]=kmod [strings]=binutils [python3]=python3
+	[sha256sum]=coreutils [whiptail]=whiptail [mkimage]=u-boot-tools [dtc]=device-tree-compiler
+	[fdtoverlay]=device-tree-compiler [unzip]=unzip [swig]=swig [srec_cat]=srecord
+	[rsync]=rsync [python3-config]=python3-dev [aarch64-linux-gnu-gcc]=gcc-aarch64-linux-gnu
+)
+
+DOCTOR_TOOLS=(git make gcc bc bison flex perl curl tar bzip2 xz gzip patch cpio
+	sha256sum depmod modinfo strings python3)
+
+doctor_has() {
+	command -v "$1" >/dev/null 2>&1 && return 0
+	# depmod and friends live in /usr/sbin, which is not on a non-root PATH everywhere.
+	[ -x "/usr/sbin/$1" ] || [ -x "/sbin/$1" ]
+}
+
+doctor_header() { echo "#include <$1>" | gcc -E -x c - >/dev/null 2>&1; }
+
+# doctor [board]: shared tools plus CROSS_COMPILE and HOST_TOOLS of the board(s).
+cmd_doctor() {
+	local boards=() b t h missing=() pkgs=() tools=() headers=() avail
+	if [ -n "${1:-}" ]; then
+		board_exists "$1" || die "unknown board '$1'"
+		boards=("$1")
+	else
+		mapfile -t boards < <(board_names)
+	fi
+
+	tools=("${DOCTOR_TOOLS[@]}")
+	for b in "${boards[@]}"; do
+		mapfile -t -O "${#tools[@]}" tools < <(
+			board_load "${b}" >/dev/null
+			echo "${CROSS_COMPILE}gcc"
+			printf '%s\n' "${HOST_TOOLS[@]}"
+		)
+	done
+	mapfile -t tools < <(printf '%s\n' "${tools[@]}" | awk 'NF && !seen[$0]++')
+	# "<header>|<package>" records of every board's HOST_HEADERS.
+	for b in "${boards[@]}"; do
+		mapfile -t -O "${#headers[@]}" headers < <(board_load "${b}" >/dev/null; printf '%s\n' "${HOST_HEADERS[@]}")
+	done
+	mapfile -t headers < <(printf '%s\n' "${headers[@]}" | awk 'NF && !seen[$0]++')
+
+	echo "Host tools${1:+ for $1}:"
+	for t in "${tools[@]}"; do
+		if doctor_has "${t}"; then
+			printf '  ok       %s\n' "${t}"
+		else
+			printf '  MISSING  %s\n' "${t}"
+			missing+=("${t}")
+			pkgs+=("${DOCTOR_PKG[${t}]:-${t}}")
+		fi
+	done
+	if doctor_header openssl/opensslv.h; then
+		echo "  ok       OpenSSL headers"
+	else
+		echo "  MISSING  OpenSSL headers"
+		missing+=(openssl-headers)
+		pkgs+=(libssl-dev)
+	fi
+	if doctor_header gelf.h; then
+		echo "  ok       libelf headers"
+	else
+		echo "  MISSING  libelf headers"
+		missing+=(libelf-headers)
+		pkgs+=(libelf-dev)
+	fi
+	for h in "${headers[@]}"; do
+		if doctor_header "${h%%|*}"; then
+			echo "  ok       ${h%%|*}"
+		else
+			echo "  MISSING  ${h%%|*}"
+			missing+=("${h%%|*}")
+			pkgs+=("${h#*|}")
+		fi
+	done
+	if doctor_has whiptail; then
+		echo "  ok       whiptail (menu)"
+	else
+		echo "  optional whiptail missing: no interactive menu (apt install whiptail)"
+	fi
+
+	mkdir -p "${RDK_ROOT}/workspace" 2>/dev/null
+	avail="$(df -Pk "${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}" 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')"
+	if [ -n "${avail}" ]; then
+		if [ "${avail}" -lt 30 ]; then
+			echo "  LOW      ${avail} GiB free for the workspace (a board needs about 30 GiB)"
+		else
+			echo "  ok       ${avail} GiB free for the workspace"
+		fi
+	fi
+
+	if [ "${#missing[@]}" -gt 0 ]; then
+		echo
+		echo "Missing: ${missing[*]}"
+		echo "Install on Ubuntu: sudo apt install $(printf '%s\n' "${pkgs[@]}" | awk '!seen[$0]++' | tr '\n' ' ')"
+		return 1
+	fi
+	echo
+	echo "All required host tools found."
+}

@@ -1,0 +1,75 @@
+# shellcheck shell=bash
+# Target dispatch. A target is either a file boards/<board>/targets/<name>.sh
+# defining target_<name>, which wins, or one of the built-in targets below.
+
+# run_target <target> [sub] [args...]
+run_target() {
+	local t="$1" sub="${2:-all}" file fn
+	shift; shift || true
+
+	board_has_target "${t}" || die "board ${BOARD} has no target '${t}'. Targets: $(target_names | tr '\n' ' ')"
+	log "${BOARD}: ${t} ${sub}${KERNEL_VARIANT:+ (variant ${KERNEL_VARIANT})}"
+	file="${BOARD_DIR}/targets/${t}.sh"
+	if [ -f "${file}" ]; then
+		fn="target_${t//-/_}"
+		(
+			# shellcheck disable=SC1090
+			source "${file}" || exit 1
+			declare -F "${fn}" >/dev/null || die "${file} does not define ${fn}"
+			"${fn}" "${sub}" "$@"
+		)
+		return
+	fi
+	case "${t}" in
+		kernel)  ( target_kernel "${sub}" "$@" ) ;;
+		modules) ( target_modules "${sub}" "$@" ) ;;
+		deploy)  ( target_deploy_or_clean "${sub}" ) ;;
+		boot)    target_boot "${sub}" ;;
+		all)     target_all "${sub}" ;;
+		clean)   target_clean ;;
+		*)       die "target '${t}' is listed in board.conf but ${file} does not exist" ;;
+	esac
+}
+
+target_deploy_or_clean() {
+	if [ "$1" = clean ]; then
+		if [ -f "${DEPLOY_DIR}/${DEPLOY_MARKER}" ]; then
+			echo "Removing ${DEPLOY_DIR}"
+			rm -rf "${DEPLOY_DIR}"
+		fi
+		return 0
+	fi
+	target_deploy "$1"
+}
+
+# boot: every target of BOOT_TARGETS, in order.
+target_boot() {
+	local sub="${1:-all}" t
+	if [ "${#BOOT_TARGETS[@]}" = 0 ]; then
+		echo "Board ${BOARD} has no boot chain targets"
+		return 0
+	fi
+	for t in "${BOOT_TARGETS[@]}"; do
+		run_target "${t}" "${sub}" || return 1
+	done
+}
+
+# all: every target of ALL_TARGETS, in order, stopping at the first failure.
+target_all() {
+	local t
+	[ -z "${1:-}" ] || [ "$1" = all ] || die "all takes no sub-command"
+	for t in "${ALL_TARGETS[@]}"; do
+		run_target "${t}" all || die "${BOARD}: '${t}' failed; the targets after it did not run"
+	done
+	log "${BOARD}: all done. Deploy tree: ${DEPLOY_DIR}"
+}
+
+# clean: 'clean' on every target of ALL_TARGETS, last first. The kernel's .config
+# and the downloaded sources are kept.
+target_clean() {
+	local i rc=0
+	for ((i = ${#ALL_TARGETS[@]} - 1; i >= 0; i--)); do
+		run_target "${ALL_TARGETS[i]}" clean || rc=1
+	done
+	return "${rc}"
+}

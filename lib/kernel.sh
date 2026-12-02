@@ -1,0 +1,227 @@
+# shellcheck shell=bash
+# The 'kernel' target: source, configuration, Image, device trees, in-tree
+# modules and their installation, for any board described by board.conf.
+
+# Copy of the last generated .config: tells a generated .config (safe to
+# regenerate) from one menuconfig or an editor changed since (kept).
+KCONFIG_STAMP=".rdk-config.stamp"
+# What the stamped .config was generated from (defconfig, fragment, variant).
+KCONFIG_INPUTS=".rdk-config.inputs"
+
+kernel_setup() {
+	# Empty, not unset: otherwise setlocalversion appends '+' to the release.
+	# Out-of-tree module builds must match it.
+	export LOCALVERSION=""
+	# Fixed "Linux version ... (user@host)" instead of the build machine's.
+	export KBUILD_BUILD_USER KBUILD_BUILD_HOST
+	if [ -n "${KERNEL_DTC_FLAGS}" ]; then
+		# Appended to by scripts/Makefile.dtbs, so in-tree flags are kept.
+		export DTC_FLAGS="${KERNEL_DTC_FLAGS}"
+	fi
+}
+
+kmake() { make -C "${KERNEL_DIR}" "$@"; }
+
+kernel_tree_valid() {
+	[ -f "${KERNEL_DIR}/Makefile" ] && [ -d "${KERNEL_DIR}/arch/${ARCH}" ]
+}
+
+kernel_ensure_src() {
+	git_ensure_rev "${KERNEL_DIR}" "${KERNEL_URL}" "${KERNEL_BRANCH}" "${KERNEL_REV}" \
+		"Linux kernel" || exit 1
+	kernel_tree_valid || die "${KERNEL_DIR} does not look like a kernel tree (no Makefile or arch/${ARCH})"
+}
+
+# The release the configured tree builds ("uname -r").
+kernel_release() {
+	LOCALVERSION="" make -s -C "${KERNEL_DIR}" kernelrelease 2>/dev/null | tail -1
+}
+
+# The release a freshly written .config will build: kernelrelease reads
+# auto.conf, which is only refreshed by the next build.
+kernel_config_release() {
+	echo "$(kmake -s kernelversion)$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' "${KERNEL_DIR}/.config")"
+}
+
+kernel_config_inputs() {
+	echo "defconfig=${DEFCONFIG} fragment=${KERNEL_CONFIG_FRAGMENT}" \
+		"localversion=${KERNEL_LOCALVERSION} variant=${KERNEL_VARIANT:-}"
+}
+
+# Variant the current .config was generated for, empty for none or unknown.
+kernel_configured_variant() {
+	sed -n 's/.* variant=\(.*\)$/\1/p' "${KERNEL_DIR}/${KCONFIG_INPUTS}" 2>/dev/null
+}
+
+# Write .config from the board defconfig, its fragment and the variant
+# fragments, overwriting what is there, and record what was generated.
+kernel_config_generate() {
+	local cfgdir="${KERNEL_DIR}/arch/${ARCH}/configs" merged f rc
+
+	kernel_setup
+	[ -n "${DEFCONFIG}" ] || die "DEFCONFIG is not set in ${BOARD_DIR}/board.conf"
+	echo "Using DEFCONFIG=${DEFCONFIG}"
+	[ -z "${KERNEL_CONFIG_FRAGMENT}" ] || echo "Using fragment ${KERNEL_CONFIG_FRAGMENT}"
+	[ -z "${KERNEL_VARIANT}" ] || echo "Using KERNEL_VARIANT=${KERNEL_VARIANT}: $(variant_fragments | tr '\n' ' ')"
+
+	if [ -z "${KERNEL_CONFIG_FRAGMENT}${KERNEL_LOCALVERSION}${KERNEL_VARIANT}" ]; then
+		kmake "${DEFCONFIG}" || die "kernel configuration failed"
+	else
+		for f in "${cfgdir}/${DEFCONFIG}" ${KERNEL_CONFIG_FRAGMENT:+"${cfgdir}/${KERNEL_CONFIG_FRAGMENT}"}; do
+			[ -f "${f}" ] || die "missing kernel config input: ${f}"
+		done
+		merged="$(mktemp -t rdk-merged-config.XXXXXX)" || exit 1
+		{
+			cat "${cfgdir}/${DEFCONFIG}"
+			[ -z "${KERNEL_CONFIG_FRAGMENT}" ] || cat "${cfgdir}/${KERNEL_CONFIG_FRAGMENT}"
+			# Last assignment wins: local version after the board config...
+			if [ -n "${KERNEL_LOCALVERSION}" ]; then
+				echo "CONFIG_LOCALVERSION_AUTO=n"
+				echo "CONFIG_LOCALVERSION=\"${KERNEL_LOCALVERSION}\""
+			fi
+			# ...and the variant last, with its own local version so its
+			# /usr/lib/modules/<release> does not collide with the stock one.
+			variant_fragments | while read -r f; do cat "${f}"; done
+			[ -z "${VARIANT_LOCALVERSION}" ] || echo "CONFIG_LOCALVERSION=\"${VARIANT_LOCALVERSION}\""
+		} > "${merged}"
+		banner "Configure kernel (alldefconfig)"
+		kmake KCONFIG_ALLCONFIG="${merged}" alldefconfig
+		rc=$?
+		rm -f "${merged}"
+		[ "${rc}" = 0 ] || die "kernel configuration failed"
+	fi
+	cp "${KERNEL_DIR}/.config" "${KERNEL_DIR}/${KCONFIG_STAMP}" || exit 1
+	kernel_config_inputs > "${KERNEL_DIR}/${KCONFIG_INPUTS}"
+	echo "Kernel release: $(kernel_config_release)"
+}
+
+# True when .config is not what this tool generated. Without a stamp it counts
+# as customized: discarding it is the one outcome that cannot be undone.
+kernel_config_customized() {
+	[ -f "${KERNEL_DIR}/.config" ] || return 1
+	[ -f "${KERNEL_DIR}/${KCONFIG_STAMP}" ] || return 0
+	! cmp -s "${KERNEL_DIR}/.config" "${KERNEL_DIR}/${KCONFIG_STAMP}"
+}
+
+# Run by every build sub-command: regenerate a generated .config (picks up
+# defconfig/fragment/variant edits), keep a customized one (olddefconfig only).
+kernel_config_ensure() {
+	local had
+	kernel_setup
+	if ! kernel_config_customized; then
+		kernel_config_generate
+		return
+	fi
+
+	banner "Keeping the customized .config"
+	if [ -f "${KERNEL_DIR}/${KCONFIG_INPUTS}" ]; then
+		had="$(kernel_configured_variant)"
+		if [ "${had}" != "${KERNEL_VARIANT:-}" ]; then
+			echo "Error: the customized ${KERNEL_DIR}/.config was generated for variant" >&2
+			echo "       '${had:-none}', but this build asks for '${KERNEL_VARIANT:-none}'." >&2
+			echo "       Run './build.sh ${BOARD} kernel defconfig${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}'" >&2
+			echo "       to discard it, or build with the variant it was made for." >&2
+			exit 1
+		fi
+		echo "${KERNEL_DIR}/.config has changed since it was generated, so it is"
+	else
+		echo "${KERNEL_DIR}/.config was not generated by this tool, so it is"
+	fi
+	echo "kept and only updated with olddefconfig. Run"
+	echo "'./build.sh ${BOARD} kernel defconfig' to start again from ${DEFCONFIG}."
+	kmake olddefconfig || die "olddefconfig failed"
+	echo "Kernel release: $(kernel_config_release)"
+}
+
+kernel_image() {
+	banner "Build Image"
+	kmake -j"$(jobs_count)" Image || die "kernel Image build failed"
+}
+
+kernel_dtbs() {
+	banner "Build device trees"
+	kmake -j"$(jobs_count)" dtbs || die "device tree build failed"
+}
+
+kernel_modules_build() {
+	banner "Build modules"
+	kmake -j"$(jobs_count)" modules || die "kernel modules build failed"
+}
+
+# Install the in-tree modules into KERNEL_MODULES_OUTPUT_DIR/usr/lib/modules.
+kernel_modules_install() {
+	local dest="${KERNEL_MODULES_OUTPUT_DIR}" rel
+
+	banner "Install modules"
+	mkdir -p "${dest}/usr" || exit 1
+	# usrmerged rootfs. usr/ goes into INSTALL_MOD_PATH, not MODLIB: depmod -b
+	# gets INSTALL_MOD_PATH, so a MODLIB override would leave no modules.dep.
+	kmake INSTALL_MOD_PATH="${dest}/usr" modules_install || die "modules_install failed"
+	rm -f "${dest}"/usr/lib/modules/*/build "${dest}"/usr/lib/modules/*/source
+	if [ -d "${dest}/lib/modules" ]; then
+		warn "${dest}/lib/modules is left over from an older layout; the modules" \
+			"are now in usr/lib/modules. Remove it to avoid deploying a stale copy."
+	fi
+	rel="$(kernel_release)"
+	if declare -F hook_kernel_installed >/dev/null; then
+		hook_kernel_installed "${dest}" "${rel}" || die "hook_kernel_installed failed"
+	fi
+	echo "Installed kernel modules for ${rel} to ${dest}/usr/lib/modules/${rel}"
+}
+
+kernel_build_all() {
+	kernel_config_ensure
+	kernel_image
+	kernel_dtbs
+	kernel_modules_build
+}
+
+# kernel <sub>
+target_kernel() {
+	local sub="${1:-all}"
+
+	case "${sub}" in
+		clean|distclean)
+			# Nothing to clean without a tree: do not clone one for it.
+			if ! kernel_tree_valid; then
+				echo "No kernel source at ${KERNEL_DIR}, nothing to clean"
+				return 0
+			fi
+			kmake "${sub}" || exit 1
+			# distclean removes .config, so the stamp describes nothing any more.
+			[ "${sub}" = clean ] || rm -f "${KERNEL_DIR}/${KCONFIG_STAMP}" "${KERNEL_DIR}/${KCONFIG_INPUTS}"
+			return 0
+			;;
+		reset-src)
+			git_reset_tree "${KERNEL_DIR}" "Linux kernel" || exit 1
+			return 0
+			;;
+		all|defconfig|menuconfig|image|dtbs|modules|install|modules-install) ;;
+		*) die "kernel: unknown sub-command '${sub}' (one of: $(target_subs kernel))" ;;
+	esac
+
+	kernel_ensure_src
+	echo "Kernel source: ${KERNEL_DIR} ($(git -C "${KERNEL_DIR}" rev-parse --short HEAD 2>/dev/null))"
+	case "${sub}" in
+		defconfig)
+			# The one path that overwrites a customized .config.
+			kernel_config_customized && echo "Note: replacing the customized ${KERNEL_DIR}/.config."
+			kernel_config_generate
+			;;
+		menuconfig)
+			kernel_setup
+			# Without a .config, menuconfig would start from the arch defaults.
+			[ -f "${KERNEL_DIR}/.config" ] || kernel_config_generate
+			kmake menuconfig || exit 1
+			kernel_config_customized && echo "Kernel configuration changed; the following builds keep it."
+			;;
+		image)   kernel_config_ensure; kernel_image ;;
+		dtbs)    kernel_config_ensure; kernel_dtbs ;;
+		modules) kernel_build_all ;;
+		all|install|modules-install)
+			kernel_build_all
+			kernel_modules_install
+			echo "Built kernel release: $(cat "${KERNEL_DIR}/include/config/kernel.release")"
+			;;
+	esac
+}

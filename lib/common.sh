@@ -1,0 +1,175 @@
+# shellcheck shell=bash
+# Shared helpers: messages, paths, downloads, patches and git sources.
+# Sourced by build.sh; every function is usable from boards/<board>/targets/*.sh
+# and boards/<board>/modules/*.sh.
+
+log()  { echo "==> $*"; }
+info() { echo "    $*"; }
+warn() { echo "Warning: $*" >&2; }
+die()  { echo "Error: $*" >&2; exit 1; }
+
+banner() {
+	echo '|============================================|'
+	printf '| %-42s |\n' "$*"
+	echo '|============================================|'
+}
+
+# Absolute form of a path that may not exist yet. Paths from the environment may
+# be relative to the directory build.sh was started from.
+abspath() { realpath -m -- "$1"; }
+
+jobs_count() { echo "${JOBS:-$(nproc)}"; }
+
+# Download <url> into DOWNLOAD_DIR as <name>, check its sha256 (the pin), echo
+# the path. file:// URLs are copied (proprietary tarballs in vendor/).
+fetch_file() {
+	local url="$1" sha="$2" name="${3:-}" out got
+
+	[ -n "${name}" ] || name="$(basename "${url%%[?;]*}")"
+	out="${DOWNLOAD_DIR}/${name}"
+	mkdir -p "${DOWNLOAD_DIR}" || return 1
+	if [ ! -f "${out}" ] || [ "$(sha256sum "${out}" | cut -d' ' -f1)" != "${sha}" ]; then
+		case "${url}" in
+			file://*)
+				if [ ! -f "${url#file://}" ]; then
+					echo "Error: ${url#file://} not found" >&2
+					return 1
+				fi
+				cp "${url#file://}" "${out}" || return 1
+				;;
+			*)
+				echo "Downloading ${url}" >&2
+				curl -fsSL -o "${out}" "${url}" || return 1
+				;;
+		esac
+	fi
+
+	got="$(sha256sum "${out}" | cut -d' ' -f1)"
+	if [ "${got}" != "${sha}" ]; then
+		echo "Error: checksum mismatch for ${out}" >&2
+		echo "       expected ${sha}" >&2
+		echo "       got      ${got}" >&2
+		return 1
+	fi
+	echo "${out}"
+}
+
+# Apply <patch dir>/series to <dir> in series order (not alphabetical).
+apply_series() {
+	local pdir="$1" dir="$2" strip="${3:-1}" p
+
+	[ -f "${pdir}/series" ] || return 0
+	while read -r p; do
+		[ -z "${p}" ] && continue
+		case "${p}" in \#*) continue ;; esac
+		if ! patch -p"${strip}" -d "${dir}" --no-backup-if-mismatch -i "${pdir}/${p}" >/dev/null; then
+			echo "Error: failed to apply ${pdir}/${p}" >&2
+			return 1
+		fi
+		echo "  applied ${p}"
+	done < "${pdir}/series"
+}
+
+#-----------------------------------------------------------------------------
+# Git sources
+#-----------------------------------------------------------------------------
+# GIT_SHALLOW=1 (default): only the pinned commit; 0: full history.
+
+git_unshallow() {
+	local dir="$1"
+
+	[ "${GIT_SHALLOW:-1}" = 1 ] && return 0
+	[ "$(git -C "${dir}" rev-parse --is-shallow-repository 2>/dev/null)" = true ] || return 0
+	echo "${dir}: GIT_SHALLOW=0, fetching the full history"
+	git -C "${dir}" fetch -q --unshallow --tags origin
+}
+
+# Make commit <rev> (full SHA) available in <dir>.
+git_fetch_rev() {
+	local dir="$1" rev="$2"
+
+	git_unshallow "${dir}" || return 1
+	git -C "${dir}" cat-file -e "${rev}^{commit}" 2>/dev/null && return 0
+	echo "Fetching ${rev} from $(git -C "${dir}" remote get-url origin)"
+	if [ "${GIT_SHALLOW:-1}" = 1 ]; then
+		git -C "${dir}" fetch -q --depth 1 origin "${rev}"
+	else
+		git -C "${dir}" fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+	fi
+}
+
+# Changes to tracked files; untracked build output does not count.
+git_is_dirty() {
+	[ -n "$(git -C "$1" status --porcelain --untracked-files=no 2>/dev/null)" ]
+}
+
+# Make <dir> a checkout of <url> at <rev> (or <branch> tip if <rev> is empty),
+# cloning if missing. Never moves a clone with local changes: stops instead.
+git_ensure_rev() {
+	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" have origin
+
+	if [ ! -d "${dir}/.git" ]; then
+		if [ -e "${dir}" ] && [ -n "$(ls -A "${dir}" 2>/dev/null)" ]; then
+			echo "Error: ${dir} exists but is not a git clone; remove it or point the" >&2
+			echo "       matching *_DIR variable somewhere else." >&2
+			return 1
+		fi
+		[ -n "${url}" ] || { echo "Error: no URL to clone ${label} from" >&2; return 1; }
+		mkdir -p "$(dirname "${dir}")" || return 1
+		if [ -z "${rev}" ]; then
+			[ -n "${branch}" ] || { echo "Error: neither a commit nor a branch to clone ${label} at" >&2; return 1; }
+			echo "Cloning ${label}: ${url} (branch ${branch})"
+			if [ "${GIT_SHALLOW:-1}" = 1 ]; then
+				git clone -q --depth 1 --single-branch --branch "${branch}" "${url}" "${dir}"
+			else
+				git clone -q --branch "${branch}" "${url}" "${dir}"
+			fi
+			return
+		fi
+		echo "Cloning ${label}: ${url} at ${rev}"
+		if [ "${GIT_SHALLOW:-1}" = 1 ]; then
+			git init -q "${dir}" && git -C "${dir}" remote add origin "${url}" || return 1
+		else
+			git clone -q --no-checkout "${url}" "${dir}" || return 1
+		fi
+	fi
+
+	# Pinning nothing means building the tree as it is: never pull or reset.
+	[ -n "${rev}" ] || { git_unshallow "${dir}"; return; }
+
+	# The URL changed since the clone (a fork moved): repoint origin.
+	origin="$(git -C "${dir}" remote get-url origin 2>/dev/null)"
+	if [ -n "${url}" ] && [ "${origin}" != "${url}" ]; then
+		echo "${label}: origin was ${origin:-unset}, repointing to ${url}"
+		git -C "${dir}" remote remove origin 2>/dev/null
+		git -C "${dir}" remote add origin "${url}" || return 1
+	fi
+
+	git_unshallow "${dir}" || return 1
+	have="$(git -C "${dir}" rev-parse -q --verify HEAD 2>/dev/null)"
+	if [ "${have}" = "${rev}" ]; then
+		echo "${label}: at ${rev}"
+		return 0
+	fi
+	if [ -n "${have}" ] && git_is_dirty "${dir}"; then
+		echo "Error: ${label} in ${dir} has local changes and is at" >&2
+		echo "       ${have}, not at the pinned ${rev}." >&2
+		echo "       Nothing was changed. Either commit or stash your changes, or build" >&2
+		echo "       the tree as it is with an empty pin, e.g. KERNEL_REV= ./build.sh ..." >&2
+		return 1
+	fi
+	git_fetch_rev "${dir}" "${rev}" || return 1
+	echo "${label}: checking out ${rev}"
+	git -C "${dir}" checkout -q --detach "${rev}"
+}
+
+# Reset <dir> to a pristine checkout of its current commit, without re-cloning.
+git_reset_tree() {
+	local dir="$1" label="$2"
+
+	[ -d "${dir}/.git" ] || { echo "Error: ${dir} is not a git clone" >&2; return 1; }
+	echo "${label}: resetting to a clean checkout of $(git -C "${dir}" rev-parse --short HEAD)"
+	git -C "${dir}" reset -q &&
+		git -C "${dir}" checkout -q . &&
+		git -C "${dir}" clean -q -fdx
+}

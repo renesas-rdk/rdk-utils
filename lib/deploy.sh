@@ -1,0 +1,147 @@
+# shellcheck shell=bash
+# The 'deploy' target: what is built, in the board rootfs layout, in DEPLOY_DIR:
+#   boot/Image, boot/dtb/<DEPLOY_DTBS>   (DEPLOY_IMAGE=1)
+#   usr/lib/modules/<release>/, the rest of the staged usr/ tree
+#   files added by deploy_<target> and hook_deploy, deploy-info.txt
+# Kernel and modules only if built for the requested variant; anything not built
+# is skipped with a warning.
+
+DEPLOY_MARKER="deploy-info.txt"
+
+deploy_skip() { echo "Skip: $*" >&2; }
+
+# Copy what <target>'s deploy_<target> hook adds, if the target has one.
+deploy_run_hook() {
+	local t="$1" dest="$2" rel="$3" file="${BOARD_DIR}/targets/$1.sh" fn
+	[ -f "${file}" ] || return 0
+	fn="deploy_${t//-/_}"
+	(
+		# shellcheck disable=SC1090
+		source "${file}" || exit 1
+		declare -F "${fn}" >/dev/null || exit 0
+		"${fn}" "${dest}" "${rel}"
+	)
+}
+
+target_deploy() {
+	local dest="${DEPLOY_DIR}" kbuild="${KERNEL_DIR}" image rel="" banner_line="" kernel_ok=0 modules_ok=0
+	local want_rt=0 config_rt image_rt magic ko bad t g n f modsrc="" frags=()
+
+	[ -z "${1:-}" ] || [ "$1" = all ] || die "deploy: unknown sub-command '$1'"
+	image="${kbuild}/arch/${ARCH}/boot/Image"
+	mapfile -t frags < <(variant_fragments)
+	[ "${#frags[@]}" -gt 0 ] && grep -qs '^CONFIG_PREEMPT_RT=y' "${frags[@]}" && want_rt=1
+	log "Deploying ${BOARD}${KERNEL_VARIANT:+ (variant ${KERNEL_VARIANT})} to ${dest}"
+
+	if [ ! -f "${kbuild}/.config" ] || [ ! -f "${image}" ]; then
+		deploy_skip "kernel: not built in ${kbuild}"
+	else
+		kernel_setup
+		rel="$(kernel_release)"
+		banner_line="$(strings "${image}" | grep -m1 '^Linux version ')"
+		config_rt=0; grep -q '^CONFIG_PREEMPT_RT=y' "${kbuild}/.config" && config_rt=1
+		image_rt=0; case "${banner_line}" in *PREEMPT_RT*) image_rt=1 ;; esac
+		if [ -z "${rel}" ]; then
+			deploy_skip "kernel: cannot read the kernel release from ${kbuild}"
+		elif [ -f "${kbuild}/${KCONFIG_INPUTS}" ] && [ "$(kernel_configured_variant)" != "${KERNEL_VARIANT:-}" ]; then
+			deploy_skip "kernel: ${kbuild} is built for variant '$(kernel_configured_variant | sed 's/^$/none/')', not '${KERNEL_VARIANT:-none}'"
+			rel=""
+		elif [ "${config_rt}" != "${want_rt}" ]; then
+			deploy_skip "kernel: CONFIG_PREEMPT_RT in ${kbuild}/.config does not match the variant"
+			rel=""
+		elif [ "${image_rt}" != "${config_rt}" ] || [ "${banner_line#"Linux version ${rel} "}" = "${banner_line}" ]; then
+			deploy_skip "kernel: ${image} (\"${banner_line}\") does not match .config (${rel}); rebuild it"
+			rel=""
+		else
+			kernel_ok=1
+			echo "Kernel:  ${rel}"
+		fi
+	fi
+
+	if [ "${kernel_ok}" = 1 ]; then
+		modsrc="${KERNEL_MODULES_OUTPUT_DIR}/usr/lib/modules/${rel}"
+		if [ ! -d "${modsrc}/kernel" ]; then
+			deploy_skip "modules: none for ${rel} in ${modsrc}"
+		else
+			bad=0
+			while IFS= read -r -d '' ko; do
+				magic="$(modinfo -F vermagic "${ko}" 2>/dev/null)"
+				case "${magic}" in "${rel} "*) ;; *) bad=1; echo "  ${ko#"${modsrc}"/}: vermagic \"${magic}\"" >&2 ;; esac
+				case "${magic}" in *preempt_rt*) [ "${want_rt}" = 1 ] || bad=1 ;; *) [ "${want_rt}" = 0 ] || bad=1 ;; esac
+			done < <(find "${modsrc}" -name '*.ko' -print0)
+			if [ "${bad}" = 1 ]; then
+				deploy_skip "modules: some were not built for ${rel}; rebuild them"
+			else
+				modules_ok=1
+			fi
+		fi
+	else
+		deploy_skip "modules: they go with the kernel"
+	fi
+
+	# Recreated on every run: it only ever holds what is built now.
+	if [ -e "${dest}" ]; then
+		[ -f "${dest}/${DEPLOY_MARKER}" ] ||
+			die "${dest} exists and was not made by deploy; remove it yourself"
+		rm -rf "${dest}"
+	fi
+	install -d "${dest}/boot" || exit 1
+
+	if [ "${kernel_ok}" = 1 ] && [ "${DEPLOY_IMAGE:-1}" = 1 ]; then
+		install -m 644 "${image}" "${dest}/boot/Image" || exit 1
+		for g in "${DEPLOY_DTBS[@]}"; do
+			n=0
+			for f in "${kbuild}/arch/${ARCH}/boot/dts/"${g}; do
+				[ -e "${f}" ] || continue
+				install -Dm 644 "${f}" "${dest}/boot/dtb/${f#"${kbuild}/arch/${ARCH}/boot/dts/"}" || exit 1
+				n=$((n + 1))
+			done
+			[ "${n}" -gt 0 ] || deploy_skip "device trees: nothing matches ${g}"
+		done
+	fi
+
+	if [ "${modules_ok}" = 1 ]; then
+		install -d "${dest}/usr/lib/modules" || exit 1
+		cp -a "${modsrc}" "${dest}/usr/lib/modules/" || exit 1
+		rm -f "${dest}/usr/lib/modules/${rel}/build" "${dest}/usr/lib/modules/${rel}/source"
+		# firmware, modprobe.d, headers...; not the other releases' modules.
+		( cd "${KERNEL_MODULES_OUTPUT_DIR}" &&
+		  find usr -path usr/lib/modules -prune -o -type f -print0 |
+			cpio -0 -pdm --quiet "${dest}" ) || exit 1
+		# As the distro kernel package: no debug info on the board.
+		if [ "${DEPLOY_STRIP:-1}" = 1 ]; then
+			find "${dest}/usr/lib/modules/${rel}" -name '*.ko' \
+				-exec "${CROSS_COMPILE}strip" --strip-debug {} + || exit 1
+		fi
+	fi
+
+	for t in $(target_names); do
+		deploy_run_hook "${t}" "${dest}" "${rel}" || die "deploy_${t} failed"
+	done
+	if declare -F hook_deploy >/dev/null; then
+		hook_deploy "${dest}" "${rel}" || die "hook_deploy failed"
+	fi
+
+	if [ "${kernel_ok}" = 0 ] && [ -z "$(ls -A "${dest}/boot")" ]; then
+		rm -rf "${dest}"
+		die "nothing built to deploy"
+	fi
+
+	cat > "${dest}/${DEPLOY_MARKER}" <<EOF
+board:          ${BOARD}
+variant:        ${KERNEL_VARIANT:-none}
+release:        ${rel:-not deployed}
+kernel source:  ${KERNEL_DIR} ($(git -C "${KERNEL_DIR}" describe --always --dirty 2>/dev/null || echo unknown))
+Image:          ${banner_line:-not deployed}
+modules:        $([ "${modules_ok}" = 1 ] && echo "${modsrc}" || echo "not deployed")
+EOF
+
+	echo
+	echo "Deployed to ${dest}:"
+	( cd "${dest}" && find boot -type f | sort | sed 's/^/  /' )
+	if [ "${modules_ok}" = 1 ]; then
+		echo "  usr/lib/modules/${rel}: $(find "${dest}/usr/lib/modules/${rel}" -name '*.ko' | wc -l) modules"
+	fi
+	echo
+	echo "To the board: rsync -a --exclude ${DEPLOY_MARKER} ${dest}/ root@<board>:/"
+}
