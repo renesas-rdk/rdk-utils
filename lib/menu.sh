@@ -253,17 +253,21 @@ menu_result() {
 }
 
 # menu_go <term|bg> <title> <why>: show what will run and why, and run it once
-# confirmed. term: in the terminal, for commands that ask questions or draw
+# confirmed (MENU_NOASK=1: at once). MENU_AGAIN="<target>|<sub>" makes it the
+# command of "Run again". term: in the terminal, for commands that ask questions or draw
 # their own screen. bg: behind a progress bar, output logged under
 # workspace/<board>/logs/.
 menu_go() {
 	local mode="$1" why="$3" rc log rule stages=()
 	local MENU_TITLE="$2"
-	menu_ask "${why}\n\n$(menu_kv Command "${MENU_LINE}")" --yes-label "Run" --no-label "Back" || return 1
+	[ "${MENU_NOASK:-0}" = 1 ] ||
+		menu_ask "${why}\n\n$(menu_kv Command "${MENU_LINE}")" --yes-label "Run" --no-label "Back" || return 1
 	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
 		menu_msg "Dry run, not started.\n\n$(menu_kv Command "${MENU_LINE}")"
 		return 0
 	fi
+	# What "Run again" repeats: target and sub-command.
+	[ -z "${MENU_AGAIN:-}" ] || menu_last_set "again.${BOARD}" "${MENU_AGAIN}"
 	if [ "${mode}" = bg ]; then
 		log="${WORKSPACE_DIR}/logs/$(date +%Y%m%d-%H%M%S)-${MENU_ARGS[1]}.log"
 		mapfile -t stages < <(menu_stages "${MENU_ARGS[1]}")
@@ -468,7 +472,8 @@ menu_settings() {
 # Menu of one board. Returns 10 to switch board.
 menu_board() {
 	local board="$1" variant task key=1 items o name v part built text kind mode out
-	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor)
+	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
+	local again a_target a_sub
 	local -A opt=()
 	local env=()
 
@@ -501,7 +506,13 @@ menu_board() {
 		done
 		text+="$(menu_kv Built "${built:-nothing yet}")\n$(menu_kv Output "${out}")"
 
-		items=(
+		items=()
+		again="$(menu_last_get "again.${board}")"
+		if [ -n "${again}" ]; then
+			IFS='|' read -r a_target a_sub <<< "${again}"
+			items+=(R "$(printf '%-30s%s' "Run again" "${a_target}${a_sub:+ ${a_sub}}, starts at once")")
+		fi
+		items+=(
 			1   "Build everything              start here"
 			2   "Put the build on a board      over the network"
 			3   "Check the build               without a board"
@@ -517,12 +528,24 @@ menu_board() {
 		key="$(MENU_TITLE="rdk-utils: ${board}" menu_list "${text}" --default-item "${key}" --ok-label "Select" \
 			--cancel-label "Exit" -- "${items[@]}")" || return 0
 		task="${tasks[${key}]:-}"
+		MENU_AGAIN="" MENU_NOASK=0
+		if [ "${task}" = again ]; then
+			MENU_NOASK=1
+			case "${a_target}" in
+				all)     task=build ;;
+				install) task=install ;;
+				verify)  task=verify ;;
+				*)       task=part ;;
+			esac
+		else
+			a_target=""
+		fi
 
 		case "${task}" in
 			build)
 				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-				menu_go bg "Build everything" "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in ${out}.\n\nThe first run downloads the sources (several GB). The output goes to a log; you see the progress here." && key=2
+				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in ${out}.\n\nThe first run downloads the sources (several GB). The output goes to a log; you see the progress here." && key=2
 				;;
 			install)
 				if [ -z "${built}" ]; then
@@ -531,7 +554,7 @@ menu_board() {
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
+				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"
@@ -539,16 +562,21 @@ menu_board() {
 				;;
 			verify)
 				menu_command "${board}" verify "" "$(menu_built_variant)" >/dev/null
-				menu_go bg "Check the build" "Check that the build in ${out} is complete and consistent, without a board."
+				MENU_AGAIN="verify|" menu_go bg "Check the build" "Check that the build in ${out} is complete and consistent, without a board."
 				;;
 			part)
-				part="$(menu_pick_part)" || continue
+				if [ -n "${a_target}" ]; then
+					part="${a_target} ${a_sub}"
+				else
+					part="$(menu_pick_part)" || continue
+				fi
 				# shellcheck disable=SC2086
 				set -- ${part}
 				menu_command "${board}" "$1" "${2:-}" "${variant}" "${env[@]}" >/dev/null
 				mode=bg
 				[ "${2:-}" != menuconfig ] || mode=term
-				menu_go "${mode}" "Rebuild one part: $1${2:+ $2}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
+				MENU_AGAIN="$1|${2:-}" menu_go "${mode}" "Rebuild one part: $1${2:+ $2}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
+				key=R
 				;;
 			config)
 				menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
