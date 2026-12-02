@@ -31,6 +31,12 @@ hook_kernel_installed() {
 	install_pcie_firmware "${dest}"
 }
 
+# The settings template U-Boot imports from /boot; install never replaces the
+# board's own (INSTALL_EXCLUDE).
+hook_deploy() {
+	install -m 644 "${BOARD_DIR}/boot/uEnv.txt" "$1/boot/uEnv.txt"
+}
+
 # Boot-chain directories, under WORKSPACE_DIR unless set in the environment.
 TFA_SRC_DIR="$(abspath "${TFA_SRC_DIR:-${WORKSPACE_DIR}/arm-trusted-firmware}")"
 TFA_OUTPUT_DIR="$(abspath "${TFA_OUTPUT_DIR:-${TFA_SRC_DIR}/release}")"

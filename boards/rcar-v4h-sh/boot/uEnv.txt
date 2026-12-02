@@ -1,0 +1,8 @@
+# Sparrow Hawk: variables U-Boot imports before it loads /boot/fitImage.
+#
+# Format: name=value, one per line, no spaces around "=". Lasts for one boot.
+#
+#conf_append=#j2-imx219
+#
+# bootargs replaces the whole command line, so it must include root=:
+#bootargs=rw root=/dev/mmcblk0p1 rootwait

@@ -24,9 +24,13 @@ Kernel, out-of-tree modules, fitImage and IPL for the R-Car V4H Sparrow Hawk
 
 U-Boot loads `/boot/fitImage` and runs the script inside it
 ([boot/boot.cmd](boot/boot.cmd)), which probes the cameras and display and
-picks the FIT configuration, e.g. `default#uio#fan-argon40`. The fan overlay
-is chosen from the U-Boot variable `fan` (`pwm` or `argon40`); with `fan`
-unset no fan overlay is applied.
+picks the FIT configuration, e.g. `default#fan-argon40#uio`.
+
+Before that U-Boot imports `/boot/uEnv.txt`, the place for per-board settings:
+the fan overlay (`fan=pwm` or `fan=argon40`; none by default), `disable_uio=1`,
+extra FIT configurations (`conf_append`) and the kernel command line
+(`bootargs`). [boot/uEnv.txt](boot/uEnv.txt) is a template with every setting
+commented out.
 
 `uboot` and `ipl` only build files. Nothing in this repository writes the
 board's flash.
@@ -44,6 +48,7 @@ pinned in [modules/](modules) with patches in [patches/](patches).
 boot/fitImage
 boot/r8a779g3-sparrow-hawk.dtb
 boot/r8a779g3-sparrow-hawk-*.dtbo
+boot/uEnv.txt                                   template, from boot/uEnv.txt of this directory
 usr/lib/modules/<release>/                      in-tree + out-of-tree
 usr/lib/firmware/                               PCIe PHY and GPU firmware
 usr/lib/modules-load.d/  usr/lib/modprobe.d/    cmemdrv, pvrsrvkm, uio_pdrv_genirq
@@ -60,6 +65,8 @@ SSHPASS=<password> ./build.sh rcar-v4h-sh install <user>@<board-ip> --reboot
 
 `verify` checks that the fitImage carries the kernel just built, every overlay
 applies, and the modules and firmware match. `install` replaces
-`/boot/fitImage`; everything it replaces is saved in
+`/boot/fitImage` but never `/boot/uEnv.txt` (`INSTALL_EXCLUDE` in
+`board.conf`): the board keeps its own settings; copy the template there by
+hand once. Everything it replaces is saved in
 `~/rdk-utils-backup/rcar-v4h-sh-<time>/` on the board (`sudo sh restore.sh`,
 then reboot, to go back).
