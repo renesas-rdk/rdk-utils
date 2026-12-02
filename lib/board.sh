@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Board discovery and loading: boards/<board>/board.conf plus the path layout
-# every board shares. See docs/adding-a-board.md for the keys.
+# every board shares. See docs/board-reference.md for the keys.
 
 # Built-in targets, with their sub-commands and a default description. A board
 # lists them in TARGETS like any other target; an empty field in its record

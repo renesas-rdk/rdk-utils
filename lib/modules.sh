@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The 'modules' target: out-of-tree kernel modules, one boards/<board>/modules/<name>.sh
 # per module, built against KERNEL_DIR and installed next to the in-tree modules.
-# See docs/adding-a-board.md for the module file keys and hooks.
+# See docs/board-reference.md for the module file keys and hooks.
 
 # Fail unless the kernel tree has been built far enough to link modules against.
 mod_require_kernel() {
