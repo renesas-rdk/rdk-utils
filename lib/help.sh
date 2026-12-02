@@ -13,7 +13,9 @@ usage() {
 Usage:
   ./build.sh <board> [target] [sub_command] [args...] [options]
   ./build.sh list                 boards
-  ./build.sh doctor [board]       check the host tools
+  ./build.sh doctor [board] [-y]  check the host tools; on a terminal, list the
+                                  missing packages and ask before installing them
+                                  (-y: install without asking)
   ./build.sh help [board]         this help, or the targets of one board
   ./build.sh                      interactive menu (on a terminal)
 

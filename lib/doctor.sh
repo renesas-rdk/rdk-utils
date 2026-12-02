@@ -1,5 +1,9 @@
 # shellcheck shell=bash
 # doctor: report every missing host tool at once; non-zero if any is missing.
+# On a terminal it then offers to install the missing packages.
+
+# Packages the last cmd_doctor found missing.
+DOCTOR_PKGS=()
 
 # Debian/Ubuntu package that provides a tool, for the install hint.
 declare -gA DOCTOR_PKG=(
@@ -96,12 +100,61 @@ cmd_doctor() {
 		fi
 	fi
 
+	DOCTOR_PKGS=()
 	if [ "${#missing[@]}" -gt 0 ]; then
+		mapfile -t DOCTOR_PKGS < <(printf '%s\n' "${pkgs[@]}" | awk '!seen[$0]++')
 		echo
 		echo "Missing: ${missing[*]}"
-		echo "Install on Ubuntu: sudo apt install $(printf '%s\n' "${pkgs[@]}" | awk '!seen[$0]++' | tr '\n' ' ')"
+		echo "Install on Ubuntu: sudo apt install ${DOCTOR_PKGS[*]}"
 		return 1
 	fi
 	echo
 	echo "All required host tools found."
+}
+
+# Show the packages in DOCTOR_PKGS and install them once the user agrees.
+# Asks only on a terminal; -y/--yes (ASSUME_YES=1) installs without asking.
+doctor_install() {
+	local cmd answer
+	[ "${#DOCTOR_PKGS[@]}" -gt 0 ] || return 1
+	command -v apt-get >/dev/null 2>&1 || return 1
+	cmd=(apt-get install -y "${DOCTOR_PKGS[@]}")
+	[ "$(id -u)" = 0 ] || cmd=(sudo "${cmd[@]}")
+
+	if [ "${ASSUME_YES:-0}" != 1 ]; then
+		[ -t 0 ] && [ -t 1 ] || return 1
+		echo
+		echo "Packages to install (${#DOCTOR_PKGS[@]}):"
+		printf '  %s\n' "${DOCTOR_PKGS[@]}"
+		echo "Command: ${cmd[*]}"
+		read -r -p "Install them now? [y/N] " answer
+		case "${answer}" in
+			[yY] | [yY][eE][sS]) ;;
+			*) echo "Nothing installed."; return 1 ;;
+		esac
+	fi
+	echo "Running: ${cmd[*]}"
+	"${cmd[@]}"
+}
+
+# doctor_ensure [--brief] [board]: check, offer to install what is missing, check
+# again. --brief prints only the missing items.
+doctor_ensure() {
+	local brief=0 report rc
+	[ "${1:-}" = --brief ] && { brief=1; shift; }
+	report="$(mktemp)"
+	cmd_doctor "${1:-}" > "${report}"
+	rc=$?
+	if [ "${brief}" = 1 ]; then
+		grep -E '^  MISSING|^Missing|^Install' "${report}" >&2
+	else
+		cat "${report}"
+	fi
+	rm -f "${report}"
+	[ "${rc}" = 0 ] && return 0
+
+	doctor_install || return 1
+	echo
+	cmd_doctor "${1:-}" | grep -E '^  MISSING|^Missing|^All required'
+	return "${PIPESTATUS[0]}"
 }

@@ -5,7 +5,7 @@
 #
 #   ./build.sh <board> [target] [sub_command] [args...] [--variant <name>]
 #   ./build.sh <board> verify | install <user@host> [--reboot] ...
-#   ./build.sh list | doctor [board] | help [board]
+#   ./build.sh list | doctor [board] [-y] | help [board]
 #
 set -uo pipefail
 
@@ -27,6 +27,7 @@ while [ $# -gt 0 ]; do
 		-j*)         export JOBS="${1#-j}" ;;
 		--menu)      menu_mode=yes ;;
 		--no-menu)   menu_mode=no ;;
+		-y|--yes)    export ASSUME_YES=1 ;;
 		-h|--help)   args=(help "${args[@]}") ;;
 		--)          shift; args+=("$@"); break ;;
 		# After <board> <target>, other options belong to the target (install).
@@ -52,7 +53,7 @@ case "${1:-}" in
 		cmd_list
 		;;
 	doctor)
-		cmd_doctor "${2:-}"
+		doctor_ensure "${2:-}"
 		;;
 	help)
 		if [ -n "${2:-}" ]; then

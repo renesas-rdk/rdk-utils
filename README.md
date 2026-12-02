@@ -14,7 +14,7 @@ a tree in the board's rootfs layout, ready to copy onto the board.
 
 Ubuntu 24.04 host (or container), about 30GB free per board.
 
-```bash
+./build.sh doctor <board>       # lists missing tools, then asks before installing them
 ./build.sh doctor <board>       # lists missing tools and the apt install line
 ./build.sh <board>              # everything: kernel, modules, boot chain, deploy
 ./build.sh <board> verify       # check the deploy tree

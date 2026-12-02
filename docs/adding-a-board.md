@@ -67,7 +67,8 @@ Board-specific data used by `board.sh` or targets may also live here.
 ## Targets
 
 Built-in (`lib/`): `kernel`, `modules`, `boot`, `deploy`, `all`, `clean`,
-`verify`, `install`. `all` first runs `doctor` for the board and stops if a
+`verify`, `install`. `all` first runs `doctor` for the board; on a terminal it lists the
+missing packages and asks before installing them, otherwise it stops if a
 host tool is missing.
 `./build.sh <board> <target> [sub] [args...]` runs, in this order of precedence:
 
