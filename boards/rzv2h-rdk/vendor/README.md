@@ -5,8 +5,8 @@ repository (ignored by `.gitignore`); download them yourself and put them here.
 
 | File | Used by | sha256 |
 |---|---|---|
-| `uvcs_kernel_package_v4.3.4.0.tar.bz2` | `local-build-scripts/kernel-modules/build_uvcs_drv.sh` | `a719268bbab3ce13f078158d3ee9b3e7ad1d86c7c04ab8e8ff776e540ecb0738` |
-| `mali-g31_km_v1.3.0.tar.gz` | `local-build-scripts/kernel-modules/build_mali_kbase.sh` | `30d9625e33ab4a52ab9c995bf0e218d65cc909c320bf85c0e60f3572962fb389` |
+| `uvcs_kernel_package_v4.3.4.0.tar.bz2` | `modules/uvcs_drv.sh` | `a719268bbab3ce13f078158d3ee9b3e7ad1d86c7c04ab8e8ff776e540ecb0738` |
+| `mali-g31_km_v1.3.0.tar.gz` | `modules/mali_kbase.sh` | `30d9625e33ab4a52ab9c995bf0e218d65cc909c320bf85c0e60f3572962fb389` |
 
 ## Where to get them
 
@@ -37,4 +37,4 @@ a719268bbab3ce13f078158d3ee9b3e7ad1d86c7c04ab8e8ff776e540ecb0738  uvcs_kernel_pa
 SUMS
 ```
 
-Each script also accepts an explicit path instead: `UVCS_TAR=...`, `MALI_DDK_TAR=...`
+Each module file also accepts an explicit path instead: `UVCS_TAR=...`, `MALI_DDK_TAR=...`
