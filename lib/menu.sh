@@ -64,21 +64,49 @@ menu_last_del() {
 MENU_W=76
 MENU_KW=14
 
+# The menu lives on the terminal's alternate screen, so the shell's own screen
+# and scrollback are as they were when it ends. dialog alone would switch
+# back between two boxes, or (its default in an xterm) draw on the shell's
+# screen; it gets a terminal description without the two switch sequences
+# (MENU_TI) and the menu switches itself.
+menu_screen() {
+	MENU_TI="$(mktemp -d 2>/dev/null)" || MENU_TI=""
+	[ -n "${MENU_TI}" ] || return 0
+	if ! infocmp -x 2>/dev/null | sed -E 's/(^|[[:space:]])(smcup|rmcup)=[^,]*,//g' |
+		tic -x -o "${MENU_TI}" - 2>/dev/null; then
+		rm -rf "${MENU_TI}"
+		MENU_TI=""
+	fi
+}
+
+menu_dialog() {
+	if [ -n "${MENU_TI:-}" ]; then
+		printf '\033[?1049h' > /dev/tty
+		TERMINFO="${MENU_TI}" dialog "$@"
+	else
+		dialog "$@"
+	fi
+}
+
 # dialog with its answer on stdout. MENU_TITLE names the screen. The text is
 # shown as it is passed: line breaks and runs of spaces are kept.
 menu_dlg() {
-	dialog --title " ${MENU_TITLE:-rdk-utils} " --backtitle "rdk-utils in ${RDK_ROOT}   (keys or mouse)" \
+	menu_dialog --title " ${MENU_TITLE:-rdk-utils} " --backtitle "rdk-utils in ${RDK_ROOT}   (keys or mouse)" \
 		--cr-wrap --no-collapse "$@" 3>&1 1>&2 2>&3
 }
 
-# Back to a plain terminal. dialog draws its coloured backdrop on the normal
-# screen. "Erase display" (what clear sends) is not enough: terminals that
-# scroll the screen away instead (xterm.js, so VS Code) leave the blank
-# coloured lines below the last text behind. Erasing from the home position
-# to the end of the screen, with the colours reset, clears every cell.
+# Back to the shell's screen. Without the alternate screen, dialog drew its
+# backdrop there: erase it from the home position with the colours reset
+# ("erase display" alone leaves coloured blank lines behind in terminals
+# that scroll the screen away instead, such as xterm.js).
 menu_clear() {
 	# Also when dialog was interrupted: mouse reporting off, tty as it was.
-	printf '\033[?1000l\033[?1006l\033[0m\033[H\033[J'
+	printf '\033[?1000l\033[?1006l\033[0m'
+	if [ -n "${MENU_TI:-}" ]; then
+		printf '\033[?1049l'
+	else
+		printf '\033[H\033[J'
+	fi
 	[ -z "${MENU_STTY:-}" ] || stty "${MENU_STTY}" 2>/dev/null
 }
 
@@ -207,7 +235,7 @@ menu_run_bg() {
 	pid=$!
 	trap 'ask=1' INT
 	while kill -0 "${pid}" 2>/dev/null; do
-		exec {gfd}> >(exec dialog --title " ${MENU_TITLE}: running " \
+		exec {gfd}> >(menu_dialog --title " ${MENU_TITLE}: running " \
 			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
 			--cr-wrap --no-collapse --gauge "  Starting..." $((n + 10)) "${MENU_W}" 0)
 		gauge=$!
@@ -294,7 +322,7 @@ menu_result() {
 	if MENU_TITLE="${MENU_TITLE}: failed" menu_ask "${text}" --yes-label "View log" --no-label "Back"; then
 		view="$(mktemp)"
 		tail -n 500 "${log}" | tr -cd '[:print:]\n\t' > "${view}"
-		dialog --title " ${log##*/} (end of the log) " --exit-label "Back" --tailbox "${view}" \
+		menu_dialog --title " ${log##*/} (end of the log) " --exit-label "Back" --tailbox "${view}" \
 			$(($(tput lines 2>/dev/null || echo 24) - 2)) $(($(tput cols 2>/dev/null || echo 80) - 2))
 		rm -f "${view}"
 	fi
@@ -659,7 +687,8 @@ menu_run() {
 	MENU_STTY="$(stty -g 2>/dev/null)"
 	export DIALOGRC="${DIALOGRC:-${RDK_ROOT}/lib/dialogrc}"
 	trap ':' INT
-	trap 'menu_clear' EXIT
+	menu_screen
+	trap 'menu_clear; [ -z "${MENU_TI}" ] || rm -rf "${MENU_TI}"' EXIT
 	board="$(menu_last_get board)"
 	if ! board_exists "${board}"; then
 		if [ "$(board_names | wc -l)" = 1 ]; then
