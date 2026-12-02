@@ -1,0 +1,31 @@
+From: Cong Nguyen <cong.nguyen.zn@renesas.com>
+Date: Mon, 17 Aug 2026 08:30:00 +0000
+Subject: [PATCH] rgx_rcar: Log clock rates as messages, not errors
+
+The R-Car system layer prints the GPU clock rate it found/rounded on every
+clock enable at PVR_DBG_ERROR level:
+
+    PVR_K:(Error): EnableClocks: cur_rate. res = 599999976
+    PVR_K:(Error): EnableClocks: clk_round_rate. res = 599999976
+
+Nothing failed there (the real failure paths keep their own error prints),
+these are just informational, so demote them to PVR_DBG_MESSAGE.
+---
+ rogue_km/services/system/rgx_rcar/sysconfig.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+--- a/rogue_km/services/system/rgx_rcar/sysconfig.c
++++ b/rogue_km/services/system/rgx_rcar/sysconfig.c
+@@ -316,10 +316,10 @@
+ 	struct clk *clk = psSysData->psRGX_FCK;
+ 
+ 	cur_rate = clk_get_rate(clk);
+-	PVR_DPF((PVR_DBG_ERROR, "EnableClocks: cur_rate. res = %ld", cur_rate));
++	PVR_DPF((PVR_DBG_MESSAGE, "EnableClocks: cur_rate. res = %ld", cur_rate));
+ 
+ 	new_rate = clk_round_rate(clk, set_rate);
+-	PVR_DPF((PVR_DBG_ERROR, "EnableClocks: clk_round_rate. res = %ld", new_rate));
++	PVR_DPF((PVR_DBG_MESSAGE, "EnableClocks: clk_round_rate. res = %ld", new_rate));
+ 	if ((long)new_rate <= 0)
+ 	{
+ 		PVR_DPF((PVR_DBG_ERROR, "EnableClocks: clk_round_rate failed. res = %ld", new_rate));
