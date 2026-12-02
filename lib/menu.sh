@@ -77,7 +77,9 @@ menu_dlg() {
 # coloured lines below the last text behind. Erasing from the home position
 # to the end of the screen, with the colours reset, clears every cell.
 menu_clear() {
-	printf '\033[0m\033[H\033[J'
+	# Also when dialog was interrupted: mouse reporting off, tty as it was.
+	printf '\033[?1000l\033[?1006l\033[0m\033[H\033[J'
+	[ -z "${MENU_STTY:-}" ] || stty "${MENU_STTY}" 2>/dev/null
 }
 
 # <path> relative to the repository when it is below it.
@@ -189,39 +191,69 @@ menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
 # Run the command with its output in <log>, behind a progress screen: every
 # stage with its state and time ("==> <board>: <stage>" in the log starts
 # one), and the last log line, which shows that a long stage is still alive.
-# Sets MENU_TIME.
+# A key or a mouse click asks whether to stop the run. Sets MENU_TIME and
+# MENU_STOPPED.
 menu_run_bg() {
-	local log="$1" pid n i=0 j name last now text start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
+	local log="$1" pid gauge gfd n i=0 j name last now text key ask=0 start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
 	shift
 	stages=("$@")
 	n="${#stages[@]}"
 	began[0]="${start}"
+	MENU_STOPPED=0
 	mkdir -p "$(dirname "${log}")" || return 1
-	env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > "${log}" 2>&1 < /dev/null &
+	# In its own session: Ctrl-C reaches the menu only, which asks first, and
+	# the whole run can be stopped as one process group.
+	setsid env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > "${log}" 2>&1 < /dev/null &
 	pid=$!
+	trap 'ask=1' INT
 	while kill -0 "${pid}" 2>/dev/null; do
-		now="${SECONDS}"
-		name="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
-		for ((j = i + 1; j < n; j++)); do
-			[ "${stages[j]}" = "${name}" ] || continue
-			# Stages in between ran too quickly to be seen.
-			while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
-		done
-		text=""
-		for ((j = 0; j < n; j++)); do
-			if [ "${j}" -lt "${i}" ]; then
-				text+="$(printf '  %-9s%-14s%s' done "${stages[j]}" "$(menu_time $((began[j + 1] - began[j])))")\n"
-			elif [ "${j}" = "${i}" ]; then
-				text+="$(printf '  %-9s%-14s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))")\n"
-			else
-				text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
+		exec {gfd}> >(exec dialog --title " ${MENU_TITLE}: running " \
+			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
+			--cr-wrap --no-collapse --gauge "  Starting..." $((n + 10)) "${MENU_W}" 0)
+		gauge=$!
+		ask=0
+		while [ "${ask}" = 0 ] && kill -0 "${pid}" 2>/dev/null; do
+			now="${SECONDS}"
+			name="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
+			for ((j = i + 1; j < n; j++)); do
+				[ "${stages[j]}" = "${name}" ] || continue
+				# Stages in between ran too quickly to be seen.
+				while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
+			done
+			text=""
+			for ((j = 0; j < n; j++)); do
+				if [ "${j}" -lt "${i}" ]; then
+					text+="$(printf '  %-9s%-14s%s' done "${stages[j]}" "$(menu_time $((began[j + 1] - began[j])))")\n"
+				elif [ "${j}" = "${i}" ]; then
+					text+="$(printf '  %-9s%-14s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))")\n"
+				else
+					text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
+				fi
+			done
+			last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
+			printf 'XXX\n%d\n%b\n  %s\n\n  To stop: press Esc, or click anywhere.\nXXX\n' \
+				$((i * 100 / n)) "${text}" "${last}" >&"${gfd}" 2>/dev/null || break
+			# A second, cut short by a key or a mouse click: both ask to stop.
+			if IFS= read -rsn1 -t 1 key < /dev/tty; then
+				while IFS= read -rsn1 -t 0.05 key < /dev/tty; do :; done
+				ask=1
 			fi
 		done
-		last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
-		printf 'XXX\n%d\n%b\n  %s\nXXX\n' $((i * 100 / n)) "${text}" "${last}"
-		sleep 1
-	done | dialog --title " ${MENU_TITLE}: running " --backtitle "Ctrl-C stops the run and leaves the menu" \
-		--cr-wrap --no-collapse --gauge "  Starting..." $((n + 8)) "${MENU_W}" 0
+		exec {gfd}>&-
+		wait "${gauge}" 2>/dev/null
+		[ "${ask}" = 1 ] && kill -0 "${pid}" 2>/dev/null || continue
+		if MENU_TITLE="${MENU_TITLE}: stop?" menu_ask "The run goes on while you decide.\n\nStop it now? What is built so far is kept, and a later run continues from there." \
+			--yes-label "Stop" --no-label "Continue" --defaultno; then
+			MENU_STOPPED=1
+			kill -TERM -- "-${pid}" 2>/dev/null
+			for ((j = 0; j < 50; j++)); do
+				kill -0 -- "-${pid}" 2>/dev/null || break
+				sleep 0.2
+			done
+			kill -KILL -- "-${pid}" 2>/dev/null
+		fi
+	done
+	trap 'exit 130' INT
 	MENU_TIME="$(menu_time $((SECONDS - start)))"
 	wait "${pid}"
 }
@@ -229,6 +261,14 @@ menu_run_bg() {
 # Tell the user how a background run ended; on failure offer the log.
 menu_result() {
 	local rc="$1" log="$2" step view why text
+	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
+	if [ "${MENU_STOPPED:-0}" = 1 ]; then
+		text="Stopped by you.\n\n$(menu_kv Command "${MENU_LINE}")\n"
+		[ -z "${step}" ] || text+="$(menu_kv "Stopped in" "${step}")\n"
+		text+="$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
+		MENU_TITLE="${MENU_TITLE}: stopped" menu_msg "${text}"
+		return 0
+	fi
 	if [ "${rc}" = 0 ]; then
 		text="Finished.\n\n$(menu_kv Command "${MENU_LINE}")\n"
 		case "${MENU_ARGS[1]}" in
@@ -243,7 +283,6 @@ menu_result() {
 		MENU_TITLE="${MENU_TITLE}: finished" menu_msg "${text}"
 		return 0
 	fi
-	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
 	# The error itself in full; without one, the end of the log.
 	why="$(grep -a -E '^Error:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
 	[ -n "${why}" ] || why="$(tail -n 6 "${log}" | tr -cd '[:print:]\n')"
@@ -486,6 +525,7 @@ menu_board() {
 	local -A opt=()
 	local env=()
 
+	trap 'exit 130' INT
 	board_load "${board}"
 	variant="$(menu_last_get "variant.${board}")"
 	variant_names | grep -qx "${variant:-none}" || variant=""
@@ -615,6 +655,10 @@ menu_run() {
 	local board next rc
 
 	menu_need_dialog
+	# Ctrl-C: the board menu (a subshell) decides, this shell cleans up after it.
+	MENU_STTY="$(stty -g 2>/dev/null)"
+	trap ':' INT
+	trap 'menu_clear' EXIT
 	board="$(menu_last_get board)"
 	if ! board_exists "${board}"; then
 		if [ "$(board_names | wc -l)" = 1 ]; then
@@ -628,7 +672,7 @@ menu_run() {
 		# A subshell per board: board_load exports that board's paths.
 		(menu_board "${board}")
 		rc=$?
-		[ "${rc}" = 10 ] || { menu_clear; exit "${rc}"; }
+		[ "${rc}" = 10 ] || exit "${rc}"
 		next="$(menu_pick_board "${board}")" && board="${next}"
 	done
 }
