@@ -45,7 +45,7 @@ Options, modes and how to flash: [ipl/README.md](ipl/README.md).
 boot/Image
 boot/dtb/renesas/rzv2h-rdk-{ver1,ver101}.dtb
 boot/dtb/renesas/overlays/rzv2h-rdk-*.dtbo
-boot/uEnv.txt                                   ipl/uEnv.txt
+boot/uEnv.txt                                   from boot/uEnv.txt of this directory
 boot/{bl2_bp_esd,fip}-rzv2h-rdk-<ver>.bin       IPL, for flashing only
 usr/lib/modules/<release>/                      in-tree + extra/ (out-of-tree)
 deploy-info.txt

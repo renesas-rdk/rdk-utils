@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Early-boot initramfs (uInitramfs.cpio.gz): static busybox, pcie-rcar-gen4.ko
 # from this kernel build (its vermagic must match the fitImage kernel), the PCIe
-# PHY firmware and initramfs/init. Lets the board boot a rootfs behind PCIe.
+# PHY firmware and boot/initramfs/init. Lets the board boot a rootfs behind PCIe.
 
 INITRAMFS_BUSYBOX_DIR="${INITRAMFS_SRC_DIR}/busybox"
 INITRAMFS_STAGE_DIR="${INITRAMFS_SRC_DIR}/rootfs"
@@ -55,7 +55,7 @@ initramfs_stage() {
 	install -m 644 "${ko}" "${st}/$(basename "${ko}")" || exit 1
 	echo "  $(basename "${ko}")"
 	install_pcie_firmware "${st}" || exit 1
-	install -m 755 "${BOARD_DIR}/initramfs/init" "${st}/init" || exit 1
+	install -m 755 "${BOARD_DIR}/boot/initramfs/init" "${st}/init" || exit 1
 	echo "  init"
 }
 

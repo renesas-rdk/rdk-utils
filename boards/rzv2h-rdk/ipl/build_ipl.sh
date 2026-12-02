@@ -52,6 +52,8 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# <component>/series + patches, next to the module patches
+PATCH_DIR=$(cd "${SCRIPT_DIR}/../patches" && pwd)
 
 CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 WORK_DIR=$(realpath -m "${WORK_DIR:-${SCRIPT_DIR}/work}")
@@ -75,7 +77,7 @@ FEATURES_FILE=${SCRIPT_DIR}/machine-features.conf
 FEATURES_ARG=
 FLASH_WRITER=${SCRIPT_DIR}/flash-writer/Flash_Writer_SCIF_RZV2H_DEV_INTERNAL_MEMORY.mot
 # Kernel patch needed with RZ_CA55_CPU_CLOCKUP (CA55 OPPs for 1.8GHz)
-CLOCKUP_KERNEL_PATCH=${SCRIPT_DIR}/kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch
+CLOCKUP_KERNEL_PATCH=${PATCH_DIR}/kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo; echo "==> $*"; }
@@ -190,8 +192,8 @@ check_local_changes() {
 	  - keep them as a patch, applied on every build:
 	      git -C ${dir} add -A
 	      git -C ${dir} commit -m "<subject>"
-	      git -C ${dir} format-patch $(baseline "${dir}" | cut -c1-12)..HEAD -o ${SCRIPT_DIR}/${comp}/
-	    add the file names to ${SCRIPT_DIR}/${comp}/series, then run with -F
+	      git -C ${dir} format-patch $(baseline "${dir}" | cut -c1-12)..HEAD -o ${PATCH_DIR}/${comp}/
+	    add the file names to ${PATCH_DIR}/${comp}/series, then run with -F
 	  - discard them:                   $0 -F ...
 	EOM
 	exit 1
@@ -220,14 +222,14 @@ prepare_tree() {
 		-c commit.gpgsign=false commit -q --allow-empty -m "${BASELINE_MSG}"
 }
 
-# Apply the patches listed in <component>/series, in order
+# Apply the patches listed in patches/<component>/series, in order
 apply_series() {
 	local comp=$1 dir=$2 p
 	while read -r p; do
 		case "${p}" in ''|'#'*) continue ;; esac
 		echo "  apply ${comp}/${p}"
-		git -C "${dir}" apply --whitespace=nowarn "${SCRIPT_DIR}/${comp}/${p}"
-	done < "${SCRIPT_DIR}/${comp}/series"
+		git -C "${dir}" apply --whitespace=nowarn "${PATCH_DIR}/${comp}/${p}"
+	done < "${PATCH_DIR}/${comp}/series"
 }
 
 # Print a space-separated list as Markdown code spans, or "none"

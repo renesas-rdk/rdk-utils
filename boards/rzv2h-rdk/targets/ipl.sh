@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # IPL (BL2 + FIP with BL31/U-Boot) for the boards in IPL_BOARDS, built by
-# ipl/build_ipl.sh (TF-A/U-Boot revisions and patches are pinned there).
+# ipl/build_ipl.sh (TF-A/U-Boot revisions are pinned there, patches in patches/).
 #   IPL_WORK_DIR       sources (default: workspace/rzv2h-rdk/ipl-work)
 #   IPL_OUT_DIR        output (default: workspace/rzv2h-rdk/ipl-out)
 #   IPL_FEATURES_FILE  multi-OS options file (default: ipl/machine-features.conf)

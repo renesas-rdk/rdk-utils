@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # U-Boot FIT image (fitImage): kernel, base DTB, BL31, optional initramfs,
-# fit/boot.cmd and every overlay of FIT_OVERLAY_IMAGES as its own configuration,
+# boot/boot.cmd and every overlay of FIT_OVERLAY_IMAGES as its own configuration,
 # which boot.cmd selects at run time. Assembled from the current kernel build.
 
 FIT_DTS_DIR=arch/arm64/boot/dts/renesas
@@ -69,7 +69,7 @@ fit_stage() {
 	else
 		warn "no initramfs (${INITRAMFS_CPIO}): the fitImage has no 'initramfs' configuration and only boots a rootfs on eMMC/SD"
 	fi
-	install -m 644 "${BOARD_DIR}/fit/boot.cmd" "${out}/boot.cmd" || exit 1
+	install -m 644 "${BOARD_DIR}/boot/boot.cmd" "${out}/boot.cmd" || exit 1
 }
 
 # One image node with a crc32 hash; extra properties as further arguments.

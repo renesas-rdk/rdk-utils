@@ -7,11 +7,21 @@ changes when a board is added.
 boards/<board>/
   board.conf            data only (required)
   board.sh              optional hooks
+  verify.sh             optional, hook_verify when it is long; sourced by board.sh
+  README.md             board page
   modules/<name>.sh     one file per out-of-tree kernel module
   targets/<name>.sh     one file per board-specific target
   kernel-config/<variant>.config   optional per-board variant fragment
-  patches/<name>/series + *.patch  module patches (default location)
+  patches/<name>/series + *.patch  every patch series: modules (default
+                        location), and kernel, u-boot, trusted-firmware-a, ...
+  boot/                 sources of what the board boots from: uEnv.txt,
+                        boot script, initramfs init
+  ipl/                  what writes the IPL to the board: flash writer, tools
+  vendor/               packages that cannot be in git, with a README
 ```
+
+Both boards in the tree follow this; a directory a board does not need is
+left out.
 
 Everything a board builds goes to `workspace/<board>/` (gitignored).
 

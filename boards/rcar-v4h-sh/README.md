@@ -23,7 +23,7 @@ Kernel, out-of-tree modules, fitImage and IPL for the R-Car V4H Sparrow Hawk
 | `ipl` | package that writes `flash.bin` to the QSPI flash ([ipl/burning](ipl/burning)) | no |
 
 U-Boot loads `/boot/fitImage` and runs the script inside it
-([fit/boot.cmd](fit/boot.cmd)), which probes the cameras and display and
+([boot/boot.cmd](boot/boot.cmd)), which probes the cameras and display and
 picks the FIT configuration, e.g. `default#uio#fan-argon40`. The fan overlay
 is chosen from the U-Boot variable `fan` (`pwm` or `argon40`); with `fan`
 unset no fan overlay is applied.

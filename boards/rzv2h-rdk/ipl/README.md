@@ -11,14 +11,14 @@ RZ/V2H RDK boards from source.
 ## Contents
 
 ```
-trusted-firmware-a/     TF-A patches + series (apply order)
-u-boot/                 U-Boot patches + series (apply order)
-kernel/                 kernel patch for RZ_CA55_CPU_CLOCKUP (CA55 OPPs for 1.8GHz)
+../patches/trusted-firmware-a/   TF-A patches + series (apply order)
+../patches/u-boot/               U-Boot patches + series (apply order)
+../patches/kernel/               kernel patch for RZ_CA55_CPU_CLOCKUP (CA55 OPPs for 1.8GHz)
+../boot/uEnv.txt                 sample boot/uEnv.txt (DT overlays, rootfs on SSD)
 flash-writer/           Flash_Writer_SCIF_RZV2H_DEV_INTERNAL_MEMORY.mot (prebuilt, runs from
                         internal RAM, works on both boards)
 machine-features.conf   IPL options (used by build_ipl.sh)
 build_ipl.sh            builds everything below in one go
-uEnv.txt                sample boot/uEnv.txt (DT overlays, rootfs on SSD)
 ```
 
 | Component | Repository | Commit |
@@ -37,7 +37,7 @@ The options and the modes below follow the RZ/V2H Multi-OS Package Quick Start G
 | `RZ_REMOTEPROC` | on | – | No change to the IPL. Set `enable_overlay_remoteproc=1` in `boot/uEnv.txt` (see below) |
 | `RZ_CM33_COLDBOOT` | off | `ENABLE_RZV2H_CM33_BOOT=1` | CM33 cold boot: CM33 boots first from xSPI, then starts CA55. BL2 and FIP move to other xSPI addresses (see Flash) |
 | `RZ_CM33_FIRMWARE_LOAD` | off | `ENABLE_CM33_FIRMWARE_LOAD=1` | BL2 loads the CM33 firmware from xSPI and starts CM33 (xSPI boot only) |
-| `RZ_CA55_CPU_CLOCKUP` | off | `ENABLE_CA55_CLOCKUP=1` | CA55 runs at 1.8GHz. Apply `kernel/0001-*-CA55-OPPs-for-1.8GHz-PLL.patch` to the kernel (see below) |
+| `RZ_CA55_CPU_CLOCKUP` | off | `ENABLE_CA55_CLOCKUP=1` | CA55 runs at 1.8GHz. Apply `../patches/kernel/0001-*-CA55-OPPs-for-1.8GHz-PLL.patch` to the kernel (see below) |
 
 Supported combinations (build_ipl.sh rejects the others):
 
@@ -62,7 +62,7 @@ To select the options, either:
 
 With `RZ_CA55_CPU_CLOCKUP`, PLLCA55 runs at 1.8GHz instead of 1.7GHz, and the CA55 OPP table
 of the kernel (`r9a09g057.dtsi`) must match: 1.8GHz, 900, 450 and 225MHz.
-`kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch` does that. It is not in the kernel branch
+`../patches/kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch` does that. It is not in the kernel branch
 because it is wrong in the other modes. A build with `RZ_CA55_CPU_CLOCKUP` copies it to the output
 directory and notes it in `ipl-info.md`. Apply it and rebuild the device trees:
 
@@ -100,8 +100,8 @@ The output goes to `out/rzv2h-rdk-<ver>/`, and the sources are kept in
 
 ### Changing U-Boot or TF-A
 
-Each run checks out the release commits again and applies the patches in `u-boot/` and
-`trusted-firmware-a/` (in `series` order), then commits the result as
+Each run checks out the release commits again and applies the patches in `../patches/u-boot/` and
+`../patches/trusted-firmware-a/` (in `series` order), then commits the result as
 `build_ipl.sh: patches from series`. Everything after that commit (edits, new files, your own
 commits) counts as a local change:
 - Without `-k` or `-F`, the script stops if a tree has local changes, lists them and does
@@ -113,10 +113,10 @@ commits) counts as a local change:
   ```sh
   cd work/rzv2h-rdk-ver101/u-boot
   git add -A && git commit -m "<subject>"
-  git format-patch <baseline>..HEAD -o ../../../u-boot/   # <baseline> is in the error message
+  git format-patch <baseline>..HEAD -o ../../../../patches/u-boot/   # <baseline> is in the error message
   ```
 
-  Add the new file names to `u-boot/series`, then run once with `-F`.
+  Add the new file names to `../patches/u-boot/series`, then run once with `-F`.
 - `-F` discards the local changes and patches the trees again.
 
 | File | Use |
@@ -174,7 +174,7 @@ The first partition must start after the IPL area, at 1MiB or later.
   round) programs the wrong DDR configuration.
 - U-Boot imports `boot/uEnv.txt` from mmc0 (microSD) partition 2 and applies the DT overlays
   enabled there. It then boots `boot/Image` with `boot/dtb/renesas/<board>.dtb` and `root=${rootdev}`.
-  See `uEnv.txt`.
+  See `../boot/uEnv.txt`.
 - The kernel remoteproc nodes (`cm33`, `cr8_0`, `cr8_1`) and their OpenAMP carveouts
   (`vdev0*` at 0x43000000–0x434fffff) are in the overlay `rzv2h-rdk-remoteproc.dtbo`, not in
   the base RDK DTs. Set `enable_overlay_remoteproc=1` in `boot/uEnv.txt` for the remoteproc
