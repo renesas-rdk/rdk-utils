@@ -1,4 +1,4 @@
-# uEnv.txt for RZ/V2H RDK
+# uEnv.txt for the RZ/V2H RDK (Robotic Development Kit)
 #
 # Copy to the boot partition: mmc0 partition 2, file boot/uEnv.txt
 # U-Boot imports it before booting, so every variable here overrides the

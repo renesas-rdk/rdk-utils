@@ -1,7 +1,7 @@
-# rzv2h-rdk: RZ/V2H RDK (ver1, ver101)
+# rzv2h-rdk: RZ/V2H Robotic Development Kit (RDK), ver1 and ver101
 
 This board builds the kernel, the out-of-tree modules and the IPL for the
-RZ/V2H RDK. Both RDK versions use one kernel, built from `renesas_defconfig`.
+RZ/V2H Robotic Development Kit, RDK for short. Both RDK versions use one kernel, built from `renesas_defconfig`.
 Its release is `6.18.20-rzv2h-rdk`, or `6.18.20-rzv2h-rdk-rt` with
 `--variant preempt-rt`. The two versions differ in the device tree that U-Boot
 loads and in the IPL.

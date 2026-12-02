@@ -1,7 +1,7 @@
 # RZ/V2H RDK IPL for ver1 and ver101
 
 This directory holds the tools that build the IPL for the two RZ/V2H RDK boards from
-source. The IPL is BL2 and a FIP with BL31 and U-Boot. The patches are in `../patches/`.
+source. RDK is short for Robotic Development Kit. The IPL is BL2 and a FIP with BL31 and U-Boot. The patches are in `../patches/`.
 
 | Board | RAM | Ethernet PHY reset | TF-A `BOARD` | U-Boot defconfig | Kernel DT loaded by U-Boot |
 |---|---|---|---|---|---|

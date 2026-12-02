@@ -1,11 +1,12 @@
 # rdk-utils
 
 Build the Linux kernel, out-of-tree modules and boot chain for Renesas
-development boards from source with one script, `build.sh`.
+development boards from source with one script, `build.sh`. RDK is short for
+Robotic Development Kit.
 
 | Board | `<board>` | Kernel release | Board page |
 |---|---|---|---|
-| RZ/V2H RDK (ver1, ver101) | `rzv2h-rdk` | `6.18.20-rzv2h-rdk` | [boards/rzv2h-rdk](boards/rzv2h-rdk/README.md) |
+| RZ/V2H Robotic Development Kit (RDK), ver1 and ver101 | `rzv2h-rdk` | `6.18.20-rzv2h-rdk` | [boards/rzv2h-rdk](boards/rzv2h-rdk/README.md) |
 | R-Car V4H Sparrow Hawk | `rcar-v4h-sh` | `6.18.54-rcarv4h-sh` | [boards/rcar-v4h-sh](boards/rcar-v4h-sh/README.md) |
 
 ## Quick start
@@ -24,9 +25,9 @@ you are new to the repository.
 
 ```
 ┌───────────────────────── rdk-utils: rzv2h-rdk ───────────────────────────┐
-│ Board:        RZ/V2H RDK (ver1, ver101) (rzv2h-rdk)                      │
+│ Board:        RZ/V2H Robotic Development Kit (RDK), ver1 and ver101      │
+│               (rzv2h-rdk)                                                │
 │ Kernel type:  standard                                                   │
-│ IPL_BOARDS:   ver101                                                     │
 │ Built:        6.18.20-rzv2h-rdk                                          │
 │ Output:       workspace/rzv2h-rdk/deploy                                 │
 │ ┌──────────────────────────────────────────────────────────────────────┐ │
