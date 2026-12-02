@@ -1,0 +1,3 @@
+0001-mmngrbuf-Add-support-dmabuf_vmap-api.patch
+0002-mmngrbuf-Update-following-kernel-6.1.patch
+0003-mmngrbuf-support-Linux-6.18-kernel-APIs.patch

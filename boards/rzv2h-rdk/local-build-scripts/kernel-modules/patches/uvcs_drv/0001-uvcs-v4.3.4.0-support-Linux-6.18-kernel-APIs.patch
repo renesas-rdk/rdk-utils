@@ -1,0 +1,107 @@
+From: Cong Nguyen <cong.nguyen.zn@renesas.com>
+Subject: [PATCH] uvcs_drv: support Linux 6.18 kernel APIs (uvcs_kernel_package v4.3.4.0)
+
+v4.3.4.0 builds as-is up to 6.12. For 6.18:
+- platform_driver .remove returns void (6.11)
+- from_timer() -> timer_container_of(), del_timer() -> timer_delete() (6.16/6.15)
+- devm_reset_control_array_get(dev, false, false) takes flags since 6.13;
+  use devm_reset_control_array_get_exclusive(), same semantics
+
+Upstream-Status: Pending
+Signed-off-by: Cong Nguyen <cong.nguyen.zn@renesas.com>
+---
+diff --git a/src/lkm/uvcs_lkm.c b/src/lkm/uvcs_lkm.c
+index abdb0ce..3c5a370 100755
+--- a/src/lkm/uvcs_lkm.c
++++ b/src/lkm/uvcs_lkm.c
+@@ -861,12 +861,12 @@ err_exit:
+ 	return result;
+ }
+ 
+-static int uvcs_dev_remove(struct platform_device *pdev)
++static void uvcs_dev_remove(struct platform_device *pdev)
+ {
+ 	struct uvcs_platform_data *pdata = pdev->dev.platform_data;
+ 
+ 	if (!pdata)
+-		return -EFAULT;
++		return;
+ 
+ 	if (pdata->device_vcp)
+ 		uvcs_put_vcp_resource((struct uvcs_vcp_hwinf *)pdata->hwinf);
+@@ -877,8 +877,6 @@ static int uvcs_dev_remove(struct platform_device *pdev)
+ 	uvcsdrv->pdev[pdata->device_id] = NULL;
+ 	platform_set_drvdata(pdev, NULL);
+ 	vfree(pdata);
+-
+-	return 0;
+ }
+ 
+ /******************************************************************************/
+diff --git a/src/lkm/uvcs_lkm_uf_io.c b/src/lkm/uvcs_lkm_uf_io.c
+index e7e140c..daf6ccf 100755
+--- a/src/lkm/uvcs_lkm_uf_io.c
++++ b/src/lkm/uvcs_lkm_uf_io.c
+@@ -197,7 +197,7 @@ static irqreturn_t uvcs_vlc_int_handler(
+ 			if ((driver_info->vcpinf[i].irq_vlc == irq)
+ 			&&	(driver_info->vcpinf[i].pdev == pdev)) {
+ 				spin_lock_irqsave(&driver_info->vcpinf[i].slock_vlc, flags);
+-				del_timer(&driver_info->vcpinf[i].timer_vlc);
++				timer_delete(&driver_info->vcpinf[i].timer_vlc);
+ 				iowrite32(0u, driver_info->vcpinf[i].reg_vlc + UVCS_VCPREG_IRQENB);
+ 				uvcs_cmn_vlc_interrupt(driver_info->uvcs_info, i, ts.tv_nsec, UVCS_FALSE);
+ 				spin_unlock_irqrestore(&driver_info->vcpinf[i].slock_vlc, flags);
+@@ -231,7 +231,7 @@ static irqreturn_t uvcs_ce_int_handler(
+ 			if ((driver_info->vcpinf[i].irq_ce == irq)
+ 			&&	(driver_info->vcpinf[i].pdev == pdev)) {
+ 				spin_lock_irqsave(&driver_info->vcpinf[i].slock_ce, flags);
+-				del_timer(&driver_info->vcpinf[i].timer_ce);
++				timer_delete(&driver_info->vcpinf[i].timer_ce);
+ 				iowrite32(0u, driver_info->vcpinf[i].reg_ce + UVCS_VCPREG_IRQENB);
+ 				uvcs_cmn_ce_interrupt(driver_info->uvcs_info, i, ts.tv_nsec, UVCS_FALSE);
+ 				spin_unlock_irqrestore(&driver_info->vcpinf[i].slock_ce, flags);
+@@ -250,7 +250,7 @@ static void uvcs_vlc_timer_handler(
+ 	struct timer_list *data_ptr /**< [in] hardware identifier */
+ 	)
+ {
+-	struct uvcs_vcp_hwinf *vcpinfo = from_timer(vcpinfo, data_ptr, timer_vlc);
++	struct uvcs_vcp_hwinf *vcpinfo = timer_container_of(vcpinfo, data_ptr, timer_vlc);
+ 	u64 data = vcpinfo -> timer_vlc_data;
+ 	if (driver_info) {
+ 		struct timespec64 ts = {0u};
+@@ -259,7 +259,7 @@ static void uvcs_vlc_timer_handler(
+ 		ktime_get_raw_ts64(&ts);
+ 		if (data < driver_info->vcp_devnum) {
+ 			spin_lock_irqsave(&driver_info->vcpinf[data].slock_vlc, flags);
+-			del_timer(&driver_info->vcpinf[data].timer_vlc);
++			timer_delete(&driver_info->vcpinf[data].timer_vlc);
+ 			iowrite32(0u, driver_info->vcpinf[data].reg_vlc + UVCS_VCPREG_IRQENB);
+ 			uvcs_cmn_vlc_interrupt(driver_info->uvcs_info, data, ts.tv_nsec, UVCS_TRUE);
+ 			spin_unlock_irqrestore(&driver_info->vcpinf[data].slock_vlc, flags);
+@@ -274,7 +274,7 @@ static void uvcs_ce_timer_handler(
+ 	struct timer_list *data_ptr /**< [in] hardware identifier */
+ 	)
+ {
+-	struct uvcs_vcp_hwinf *vcpinfo = from_timer(vcpinfo, data_ptr, timer_ce);
++	struct uvcs_vcp_hwinf *vcpinfo = timer_container_of(vcpinfo, data_ptr, timer_ce);
+ 	u64 data = vcpinfo -> timer_ce_data;
+ 	if (driver_info) {
+ 		struct timespec64 ts = {0u};
+@@ -283,7 +283,7 @@ static void uvcs_ce_timer_handler(
+ 		ktime_get_raw_ts64(&ts);
+ 		if (data < driver_info->vcp_devnum) {
+ 			spin_lock_irqsave(&driver_info->vcpinf[data].slock_ce, flags);
+-			del_timer(&driver_info->vcpinf[data].timer_ce);
++			timer_delete(&driver_info->vcpinf[data].timer_ce);
+ 			iowrite32(0u, driver_info->vcpinf[data].reg_ce + UVCS_VCPREG_IRQENB);
+ 			uvcs_cmn_ce_interrupt(driver_info->uvcs_info, data, ts.tv_nsec, UVCS_TRUE);
+ 			spin_unlock_irqrestore(&driver_info->vcpinf[data].slock_ce, flags);
+@@ -979,7 +979,7 @@ int uvcs_get_vcp_resource(
+ 	snprintf(vcpinf->irq_name_ce, sizeof(vcpinf->irq_name_ce), "%s %s,c",
+ 		 dev_name(&pdev->dev), name);
+ 
+-	rst = devm_reset_control_array_get(&pdev->dev, false, false);
++	rst = devm_reset_control_array_get_exclusive(&pdev->dev);
+ 	if (IS_ERR(rst))
+ 	{
+ 		dev_err(&pdev->dev, "failed to get reset array\n");
