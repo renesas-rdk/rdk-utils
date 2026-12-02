@@ -71,6 +71,15 @@ menu_dlg() {
 		--cr-wrap --no-collapse "$@" 3>&1 1>&2 2>&3
 }
 
+# Back to a plain terminal. dialog draws its coloured backdrop on the normal
+# screen. "Erase display" (what clear sends) is not enough: terminals that
+# scroll the screen away instead (xterm.js, so VS Code) leave the blank
+# coloured lines below the last text behind. Erasing from the home position
+# to the end of the screen, with the colours reset, clears every cell.
+menu_clear() {
+	printf '\033[0m\033[H\033[J'
+}
+
 # <path> relative to the repository when it is below it.
 menu_path() {
 	case "$1" in
@@ -276,7 +285,7 @@ menu_go() {
 		menu_result "${rc}" "${log}"
 		return "${rc}"
 	fi
-	clear 2>/dev/null || true
+	menu_clear
 	rule="$(printf '%*s' "${MENU_W}" '' | tr ' ' '-')"
 	echo "${MENU_TITLE}"
 	menu_kv Command "${MENU_LINE}"
@@ -619,7 +628,7 @@ menu_run() {
 		# A subshell per board: board_load exports that board's paths.
 		(menu_board "${board}")
 		rc=$?
-		[ "${rc}" = 10 ] || { clear 2>/dev/null || true; exit "${rc}"; }
+		[ "${rc}" = 10 ] || { menu_clear; exit "${rc}"; }
 		next="$(menu_pick_board "${board}")" && board="${next}"
 	done
 }
