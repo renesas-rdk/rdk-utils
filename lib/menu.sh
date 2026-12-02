@@ -2,8 +2,10 @@
 # Interactive menu (whiptail), organised by task for someone new to the repo.
 # No build logic: every entry assembles a build.sh command, shows it, runs it
 # behind a progress bar (output in workspace/<board>/logs/) and comes back.
-# Remembered between runs in workspace/.last: board, kernel type per board,
-# last board address. MENU_DRY_RUN=1 prints instead of running.
+# Remembered between runs in workspace/.last (readable by its owner only):
+# board and, per board, kernel type, options, board address, the reboot answer
+# and, only when the user agrees, the password. MENU_DRY_RUN=1 prints instead of
+# running.
 #
 # Layout: every dialog is MENU_W wide and as high as its text. Text is folded
 # here, at word boundaries, so whiptail never breaks a line itself; fields are
@@ -48,8 +50,15 @@ menu_last_get() {
 menu_last_set() {
 	local tmp="${MENU_LAST}.tmp"
 	mkdir -p "$(dirname "${MENU_LAST}")" || return 0
-	{ [ ! -f "${MENU_LAST}" ] || grep -v "^$1=" "${MENU_LAST}"; echo "$1=$2"; } > "${tmp}" &&
+	( umask 077
+	  { [ ! -f "${MENU_LAST}" ] || awk -v k="$1=" 'index($0, k) != 1' "${MENU_LAST}"; echo "$1=$2"; } > "${tmp}" ) &&
 		mv "${tmp}" "${MENU_LAST}"
+}
+
+menu_last_del() {
+	local tmp="${MENU_LAST}.tmp"
+	[ -f "${MENU_LAST}" ] || return 0
+	( umask 077; awk -v k="$1=" 'index($0, k) != 1' "${MENU_LAST}" > "${tmp}" ) && mv "${tmp}" "${MENU_LAST}"
 }
 
 MENU_W=76
@@ -323,9 +332,10 @@ menu_pick_part() {
 # Ask where the board is and try the login; set MENU_HOST, MENU_REMOTE and
 # MENU_ENV/MENU_ARGS/MENU_LINE for install.
 menu_ask_install() {
-	local board="$1" variant="$2" host pass out hint
+	local board="$1" variant="$2" host pass out hint saved first=1 no=()
 	local MENU_TITLE="Put the build on a board"
-	host="$(menu_last_get host)"
+	host="$(menu_last_get "host.${board}")"
+	saved="$(menu_last_get "pass.${board}")"
 	while :; do
 		# A retry starts from what was typed, to correct it.
 		menu_fit "Address of the board, as <user>@<ip>, for example ubuntu@192.168.1.20.\nThe board must be on and reachable over ssh." 7
@@ -336,8 +346,16 @@ menu_ask_install() {
 			menu_msg "\"${host}\" is not an address of a board.\n\nWrite the user name on the board, an @, then the IP address or host name of the board, for example ubuntu@192.168.1.20."
 			continue
 		fi
-		menu_fit "Password of ${host} (also used for sudo).\nLeave empty to use your ssh key. It is not saved." 7
-		pass="$(menu_wt --cancel-button "Back" --passwordbox "${MENU_T}" "${MENU_H}" "${MENU_W}")" || return 1
+		# The remembered password is offered once, for the address it belongs to.
+		pass=""
+		[ "${first}" = 0 ] || [ "${host}" != "$(menu_last_get "host.${board}")" ] || pass="${saved}"
+		first=0
+		if [ -n "${pass}" ]; then
+			menu_fit "Password of ${host} (also used for sudo).\nThe remembered password is filled in: press Enter to use it." 7
+		else
+			menu_fit "Password of ${host} (also used for sudo).\nLeave empty to use your ssh key." 7
+		fi
+		pass="$(menu_wt --cancel-button "Back" --passwordbox "${MENU_T}" "${MENU_H}" "${MENU_W}" "${pass}")" || return 1
 		# Login and sudo are tried now, not after the questions and the packing.
 		# TERM=ansi: on xterm an infobox is wiped as soon as whiptail exits.
 		[ "${MENU_DRY_RUN:-0}" = 1 ] ||
@@ -359,11 +377,27 @@ menu_ask_install() {
 		menu_ask "The board cannot be used yet. Nothing was copied.\n\n${out:-The check failed.}\n\n${hint}" \
 			--yes-button "Try again" --no-button "Back" || return 1
 	done
-	menu_last_set host "${host}"
 	MENU_HOST="${host}"
+	if [ "${MENU_DRY_RUN:-0}" != 1 ]; then
+		menu_last_set "host.${board}" "${host}"
+		if [ -z "${pass}" ]; then
+			menu_last_del "pass.${board}"
+		elif [ "${pass}" != "${saved}" ]; then
+			if menu_ask "Login and sudo on ${host} work.\n\nRemember this password for the next time?\n\nIt is then kept on this PC in $(menu_path "${MENU_LAST}"), not encrypted, readable only by you. With \"No\" you type it every time." \
+				--defaultno; then
+				menu_last_set "pass.${board}" "${pass}"
+			else
+				menu_last_del "pass.${board}"
+			fi
+		fi
+	fi
 	MENU_EXTRA=()
-	if menu_ask "Login and sudo on ${host} work.\n\n$(menu_kv "Board runs" "${MENU_REMOTE}")\n\nReboot the board after installing, so the new kernel runs?"; then
+	[ "$(menu_last_get "reboot.${board}")" != no ] || no=(--defaultno)
+	if menu_ask "$(menu_kv "Board" "${host}")\n$(menu_kv "Board runs" "${MENU_REMOTE}")\n\nReboot the board after installing, so the new kernel runs?" "${no[@]}"; then
 		MENU_EXTRA=(--reboot)
+		menu_last_set "reboot.${board}" yes
+	else
+		menu_last_set "reboot.${board}" no
 	fi
 	if [ -n "${pass}" ]; then
 		menu_command "${board}" install "${host}" "${variant}" "SSHPASS=${pass}" >/dev/null
@@ -407,7 +441,9 @@ menu_settings() {
 					IFS=',' read -r -a choices <<< "$(rec_field "${o}" 4)"
 					for v in "${choices[@]}"; do items+=("${v}" ""); done
 					v="$(MENU_TITLE="Settings: ${name}" menu_list "$(rec_field "${o}" 2)" --default-item "${opt[${name}]}" \
-						--cancel-button "Back" -- "${items[@]}")" && opt["${name}"]="${v}"
+						--cancel-button "Back" -- "${items[@]}")" || continue
+					opt["${name}"]="${v}"
+					menu_last_set "opt.${BOARD}.${name}" "${v}"
 				done
 				;;
 		esac
@@ -416,7 +452,7 @@ menu_settings() {
 
 # Menu of one board. Returns 10 to switch board.
 menu_board() {
-	local board="$1" variant task key=1 items o name part built text kind mode out
+	local board="$1" variant task key=1 items o name v part built text kind mode out
 	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor)
 	local -A opt=()
 	local env=()
@@ -426,7 +462,10 @@ menu_board() {
 	variant_names | grep -qx "${variant:-none}" || variant=""
 	for o in "${OPTIONS[@]}"; do
 		name="$(rec_field "${o}" 1)"
-		opt["${name}"]="${!name:-$(rec_field "${o}" 3)}"
+		# Environment, else the remembered choice if the board still has it.
+		v="$(menu_last_get "opt.${board}.${name}")"
+		case ",$(rec_field "${o}" 4)," in *",${v:-?},"*) ;; *) v="" ;; esac
+		opt["${name}"]="${!name:-${v:-$(rec_field "${o}" 3)}}"
 	done
 
 	while :; do
