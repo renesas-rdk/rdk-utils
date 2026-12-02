@@ -1,30 +1,17 @@
 # shellcheck shell=bash
 # TF-A BL31 (bl31-sparrow-hawk.{bin,elf,srec}), loaded by every FIT configuration.
 
+# Only the pinned commit by default; GIT_SHALLOW=0 for the full history.
 bl31_fetch() {
-	if [ ! -d "${TFA_SRC_DIR}/.git" ]; then
-		echo "Cloning ${TFA_URL} -> ${TFA_SRC_DIR}"
-		mkdir -p "$(dirname "${TFA_SRC_DIR}")" || return 1
-		git clone -q "${TFA_URL}" "${TFA_SRC_DIR}" || return 1
-	fi
-	if ! git -C "${TFA_SRC_DIR}" cat-file -e "${TFA_SRCREV}^{commit}" 2>/dev/null; then
-		git -C "${TFA_SRC_DIR}" fetch -q --all --tags || return 1
-	fi
-	echo "Checking out arm-trusted-firmware at ${TFA_SRCREV}"
-	git -C "${TFA_SRC_DIR}" checkout -q -f "${TFA_SRCREV}" &&
-		git -C "${TFA_SRC_DIR}" clean -qxfd
+	git_ensure_rev "${TFA_SRC_DIR}" "${TFA_URL}" "" "${TFA_SRCREV}" arm-trusted-firmware
 }
 
 bl31_build() {
 	local rel="${TFA_SRC_DIR}/build/${TFA_PLAT}/release" f
 	local opt=(PLAT="${TFA_PLAT}" SPD=none MBEDTLS_COMMON_MK=1 "${TFA_OPT[@]}")
 
-	# Only re-fetch when missing or on another revision.
-	if [ "$(git -C "${TFA_SRC_DIR}" rev-parse HEAD 2>/dev/null)" = "${TFA_SRCREV}" ]; then
-		echo "arm-trusted-firmware: already at ${TFA_SRCREV}"
-	else
-		bl31_fetch || die "arm-trusted-firmware fetch failed"
-	fi
+	bl31_fetch || die "arm-trusted-firmware fetch failed"
+	[ -z "${TFA_PV:-}" ] || opt+=(BUILD_STRING="${TFA_PV}")
 
 	(
 		# TF-A sets up its own flags; host flags or a host CC break the build.
