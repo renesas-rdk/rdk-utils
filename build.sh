@@ -72,6 +72,17 @@ case "${1:-}" in
 			exit 0
 		fi
 		shift 2 || shift
+		# Two builds in one workspace corrupt each other's object files.
+		case "${target}" in
+			verify | install) ;;
+			*)
+				if command -v flock >/dev/null 2>&1; then
+					mkdir -p "${WORKSPACE_DIR}" || exit 1
+					exec 9> "${WORKSPACE_DIR}/.lock"
+					flock -n 9 || die "another build.sh is already running for ${BOARD} (${WORKSPACE_DIR}); wait for it to finish"
+				fi
+				;;
+		esac
 		run_target "${target}" "$@"
 		;;
 esac
