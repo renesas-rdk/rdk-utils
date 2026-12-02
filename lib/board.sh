@@ -12,6 +12,8 @@ declare -gA BUILTIN_TARGET_SUBS=(
 	[deploy]="all clean"
 	[all]=""
 	[clean]=""
+	[verify]=""
+	[install]=""
 )
 declare -gA BUILTIN_TARGET_DESC=(
 	[kernel]="Linux kernel: Image, device trees, in-tree modules"
@@ -20,6 +22,8 @@ declare -gA BUILTIN_TARGET_DESC=(
 	[deploy]="Collect everything built into workspace/<board>/deploy (rootfs layout)"
 	[all]="Everything, in order, ending with deploy"
 	[clean]="Run 'clean' on every target"
+	[verify]="Check the deploy tree without a board (run before install)"
+	[install]="Copy the deploy tree to a board over ssh: install <user@host> [--reboot]"
 )
 
 board_names() {
@@ -102,7 +106,7 @@ board_description() {
 # Is <target> one this board has?
 board_has_target() {
 	local t
-	for t in "${TARGETS[@]}" all clean; do
+	for t in "${TARGETS[@]}" all clean verify install; do
 		[ "$(rec_field "${t}" 1)" = "$1" ] && return 0
 	done
 	return 1
@@ -113,6 +117,7 @@ target_names() {
 	for t in "${TARGETS[@]}"; do rec_field "${t}" 1; done
 	echo all
 	echo clean
+	echo verify
 }
 
 # Sub-commands of <target>, first one is the default.

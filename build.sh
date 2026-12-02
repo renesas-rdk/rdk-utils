@@ -4,13 +4,14 @@
 # board described in boards/<board>/. Runs from any directory.
 #
 #   ./build.sh <board> [target] [sub_command] [args...] [--variant <name>]
+#   ./build.sh <board> verify | install <user@host> [--reboot] ...
 #   ./build.sh list | doctor [board] | help [board]
 #
 set -uo pipefail
 
 RDK_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
-for _lib in common board kernel modules deploy targets help doctor menu; do
+for _lib in common board kernel modules deploy verify install targets help doctor menu; do
 	# shellcheck disable=SC1090
 	source "${RDK_ROOT}/lib/${_lib}.sh"
 done
@@ -28,7 +29,8 @@ while [ $# -gt 0 ]; do
 		--no-menu)   menu_mode=no ;;
 		-h|--help)   args=(help "${args[@]}") ;;
 		--)          shift; args+=("$@"); break ;;
-		-*)          die "unknown option '$1' (see ./build.sh help)" ;;
+		# After <board> <target>, other options belong to the target (install).
+		-*)          [ "${#args[@]}" -ge 2 ] || die "unknown option '$1' (see ./build.sh help)"; args+=("$1") ;;
 		*)           args+=("$1") ;;
 	esac
 	shift

@@ -26,7 +26,7 @@ Options:
   --no-menu          never open the menu
   -h, --help         help
 
-Every target: kernel, modules, boot, deploy, all, clean. Run
+Every target: kernel, modules, boot, deploy, all, clean, verify, install. Run
 './build.sh help <board>' for the targets, sub-commands and variants of a board.
 Any variable of board.conf or of the path layout (WORKSPACE_DIR, KERNEL_DIR,
 KERNEL_REV, ...) can be overridden from the environment.
@@ -50,6 +50,8 @@ EOF
 		printf '  %-10s %s\n' "${t}" "$(target_desc "${t}")"
 		[ -z "$(target_subs "${t}")" ] || printf '  %-10s   sub: %s\n' "" "$(target_subs "${t}")"
 	done
+	printf '  %-10s %s\n' install "$(target_desc install)"
+	printf '  %-10s   %s\n' "" "[--password <pw>|SSHPASS] [--port <n>] [--wait <s>] [--dry-run]"
 	echo
 	echo "  all runs:  ${ALL_TARGETS[*]}"
 	[ "${#BOOT_TARGETS[@]}" = 0 ] || echo "  boot runs: ${BOOT_TARGETS[*]}"

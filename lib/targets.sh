@@ -27,6 +27,8 @@ run_target() {
 		boot)    target_boot "${sub}" ;;
 		all)     target_all "${sub}" ;;
 		clean)   target_clean ;;
+		verify)  ( target_verify "${sub}" ) ;;
+		install) ( target_install "${sub}" "$@" ) ;;
 		*)       die "target '${t}' is listed in board.conf but ${file} does not exist" ;;
 	esac
 }
@@ -58,6 +60,11 @@ target_boot() {
 target_all() {
 	local t
 	[ -z "${1:-}" ] || [ "$1" = all ] || die "all takes no sub-command"
+	# Fail before hours of building, not at the last target.
+	if ! cmd_doctor "${BOARD}" >/dev/null; then
+		cmd_doctor "${BOARD}" | grep -E '^  MISSING|^Missing|^Install' >&2
+		die "${BOARD}: host tools missing for 'all' (see ./build.sh doctor ${BOARD}); build single targets meanwhile"
+	fi
 	for t in "${ALL_TARGETS[@]}"; do
 		run_target "${t}" all || die "${BOARD}: '${t}' failed; the targets after it did not run"
 	done

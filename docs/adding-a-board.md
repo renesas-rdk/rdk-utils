@@ -65,7 +65,9 @@ Board-specific data used by `board.sh` or targets may also live here.
 
 ## Targets
 
-Built-in (`lib/`): `kernel`, `modules`, `boot`, `deploy`, `all`, `clean`.
+Built-in (`lib/`): `kernel`, `modules`, `boot`, `deploy`, `all`, `clean`,
+`verify`, `install`. `all` first runs `doctor` for the board and stops if a
+host tool is missing.
 `./build.sh <board> <target> [sub] [args...]` runs, in this order of precedence:
 
 1. `boards/<board>/targets/<target>.sh` if it exists (it may replace a built-in);
@@ -105,7 +107,32 @@ Optional, sourced after `board.conf`. Functions it may define:
 ```bash
 hook_kernel_installed <staging_dir> <release>  # after make modules_install (extra conf, firmware)
 hook_deploy <deploy_dir> <release>             # after all deploy_<target> hooks
+hook_verify <deploy_dir> <release> <want_rt>   # board checks of 'verify'
 ```
+
+`hook_verify` reports with `verify_ok`, `verify_fail`, `verify_note`,
+`verify_section` and `verify_kernel_image <Image> <label> <release> <want_rt>`
+(arm64 header, release, PREEMPT_RT, same as the kernel tree's Image).
+`<release>` is empty when the deploy tree has no kernel; `<want_rt>` is `1` for
+a PREEMPT_RT variant.
+
+## verify and install
+
+`./build.sh <board> verify [--variant <name>]` checks `DEPLOY_DIR` without a
+board: built for this board and variant, `boot/Image` (if deployed), one module
+tree whose `.ko` all carry the release's vermagic and are in `modules.dep`,
+then `hook_verify`. Non-zero on any failure.
+
+`./build.sh <board> install <user@host> [--reboot] [--password <pw>] [--port <n>]
+[--wait <s>] [--dry-run]` copies `DEPLOY_DIR` (except `deploy-info.txt`) onto
+the board's `/` over ssh, after `verify` passed. On the board, the files it
+replaces and an existing `/usr/lib/modules/<release>` are saved first in
+`~/rdk-utils-backup/<board>-<time>/` with a `restore.sh`
+(`sudo sh restore.sh`, then reboot). Then `depmod` and a sha256 check of every
+file. `--reboot` reboots, waits up to `--wait` seconds (360) for ssh, checks
+`uname -r` and that every module of `usr/lib/modules-load.d/` is loaded.
+Password from `SSHPASS` or `--password` (sudo gets the same); without one, ssh
+keys and passwordless sudo. Nothing is ever prompted for.
 
 ## Modules
 
@@ -159,11 +186,3 @@ Modules install to `$KERNEL_MODULES_OUTPUT_DIR/usr/lib/modules/<release>`.
 `lib/menu.sh` reads only `DESCRIPTION`, `TARGETS`, `VARIANTS` and `OPTIONS`,
 and runs the resulting `[VAR=value] ./build.sh <board> <target> [sub]
 [--variant <name>]`. A board needs nothing else to appear in it.
-
-## Not ported yet
-
-`boards/rcar-v4h-sh/targets/{bl31,initramfs,fitimage,uboot,ipl}.sh` are shims
-that run the unchanged `local-build-scripts/build_*.sh` (with the trimmed
-`common.sh` and `config.ini` they need). A native port replaces the shim body,
-moves the script's settings into `board.conf`, and deletes the old script; the
-`target_<name>`/`deploy_<name>` interface stays the same.
