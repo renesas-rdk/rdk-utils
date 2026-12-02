@@ -173,6 +173,27 @@ baseline() {
 	git -C "$1" rev-list -1 --fixed-strings --grep="${BASELINE_MSG}" HEAD 2>/dev/null
 }
 
+# What a patched tree is made from: the pinned commit and the patch files
+source_key() { echo "$2 $(cat "${PATCH_DIR}/$1"/* 2>/dev/null | sha256sum | cut -c1-16)"; }
+
+# True when the pin or the patches changed since the tree in <dir> was patched.
+# A tree from before the key was recorded only shows a changed pin.
+source_outdated() {
+	local comp=$1 rev=$2 dir=$3 base was
+	base=$(baseline "${dir}")
+	was=$(git -C "${dir}" log -1 --format=%b "${base}" | sed -n 's/^source: //p')
+	if [ -n "${was}" ]; then
+		[ "${was}" != "$(source_key "${comp}" "${rev}")" ]
+	else
+		[ "$(git -C "${dir}" rev-parse -q --verify "${base}^" 2>/dev/null)" != "${rev}" ]
+	fi
+}
+
+# How to run this script again, for the messages. build.sh sets its own words.
+HINT_KEEP=${IPL_HINT_KEEP:-"$0 -k ..."}
+HINT_FORCE=${IPL_HINT_FORCE:-"$0 -F ..."}
+HINT_ALL=${IPL_HINT_ALL:-"$0 without -k"}
+
 # Print the changes made to the tree after it was patched
 local_changes() {
 	local dir=$1 base changes
@@ -201,13 +222,13 @@ check_local_changes() {
 	$(echo "${changes}" | head -20 | sed 's/^/  /')
 
 	Choose one:
-	  - rebuild with them as they are:  $0 -k ...
+	  - rebuild with them as they are:  ${HINT_KEEP}
 	  - keep them as a patch, applied on every build:
 	      git -C ${dir} add -A
 	      git -C ${dir} commit -m "<subject>"
 	      git -C ${dir} format-patch $(baseline "${dir}" | cut -c1-12)..HEAD -o ${PATCH_DIR}/${comp}/
-	    add the file names to ${PATCH_DIR}/${comp}/series, then run with -F
-	  - discard them:                   $0 -F ...
+	    add the file names to ${PATCH_DIR}/${comp}/series, then run: ${HINT_FORCE}
+	  - discard them:                   ${HINT_FORCE}
 	EOM
 	exit 1
 }
@@ -228,15 +249,19 @@ prepare_tree() {
 	if [ "${KEEP}" = 1 ]; then
 		local base
 		base=$(baseline "${dir}")
-		[ -n "${base}" ] || die "${dir}: no tree patched by build_ipl.sh, run once without -k"
+		[ -n "${base}" ] || die "${dir}: no tree patched by build_ipl.sh, run once: ${HINT_ALL}"
 		echo "  keep ${dir} ($(git -C "${dir}" rev-list --count "${base}..HEAD") commits," \
 			"$(git -C "${dir}" status --porcelain | wc -l) changed files since the patches)"
 		return 0
 	fi
 	# -a: a tree with local changes is built as it is, and the run says so
 	if [ "${AUTO}" = 1 ] && [ -n "$(baseline "${dir}")" ] && [ -n "$(local_changes "${dir}")" ]; then
-		echo "Modified source: ipl ${comp}: $(local_changes "${dir}" | wc -l) local change(s), built as they are, in ${dir}"
-		[ -z "${RDK_NOTES:-}" ] || echo "ipl ${comp}: local changes in ${dir}" >> "${RDK_NOTES}"
+		local old=""
+		# The kept tree does not get a newer pin or patch of this repository
+		! source_outdated "${comp}" "${rev}" "${dir}" ||
+			old=", WITHOUT the pin or patches that changed since (to get them and discard yours: ${HINT_FORCE})"
+		echo "Modified source: ipl ${comp}: $(local_changes "${dir}" | wc -l) local change(s), built as they are${old}, in ${dir}"
+		[ -z "${RDK_NOTES:-}" ] || echo "ipl ${comp}: local changes${old} in ${dir}" >> "${RDK_NOTES}"
 		KEPT="${KEPT:+${KEPT}, }${comp}"
 		return 0
 	fi
@@ -245,7 +270,8 @@ prepare_tree() {
 	apply_series "${comp}" "${dir}"
 	git -C "${dir}" add -A
 	git -C "${dir}" -c user.name=build_ipl -c user.email=build_ipl@localhost \
-		-c commit.gpgsign=false commit -q --allow-empty -m "${BASELINE_MSG}"
+		-c commit.gpgsign=false commit -q --allow-empty -m "${BASELINE_MSG}" \
+		-m "source: $(source_key "${comp}" "${rev}")"
 }
 
 # Apply the patches listed in patches/<component>/series, in order

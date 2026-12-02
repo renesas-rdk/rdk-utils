@@ -17,6 +17,8 @@ IPL_OUT_DIR="$(abspath "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}")"
 target_ipl() {
 	local opts=()
 
+	[ $# -le 1 ] || die "ipl takes no further arguments; choose the boards with IPL_BOARDS, as in IPL_BOARDS=\"ver1 ver101\" ./build.sh ${BOARD} ipl"
+
 	[ -z "${IPL_FEATURES_FILE:-}" ] || opts+=(-c "$(abspath "${IPL_FEATURES_FILE}")")
 	[ -z "${IPL_FEATURES:-}" ] || opts+=(-f "${IPL_FEATURES}")
 	case "${1:-all}" in
@@ -32,6 +34,8 @@ target_ipl() {
 	esac
 	# shellcheck disable=SC2086
 	WORK_DIR="${IPL_WORK_DIR}" OUT_DIR="${IPL_OUT_DIR}" \
+		IPL_HINT_KEEP="./build.sh ${BOARD} ipl keep" IPL_HINT_FORCE="./build.sh ${BOARD} ipl force" \
+		IPL_HINT_ALL="./build.sh ${BOARD} ipl" \
 		TFA_URL="${TFA_URL}" TFA_REV="${TFA_REV}" UBOOT_URL="${UBOOT_URL}" UBOOT_REV="${UBOOT_REV}" \
 		"${BOARD_DIR}/ipl/build_ipl.sh" "${opts[@]}" ${IPL_BOARDS}
 }

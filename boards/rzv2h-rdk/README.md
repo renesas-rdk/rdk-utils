@@ -1,9 +1,11 @@
 # rzv2h-rdk: RZ/V2H Robotic Development Kit (RDK), ver1 and ver101
 
 This board builds the kernel, the out-of-tree modules and the IPL for the
-RZ/V2H Robotic Development Kit, RDK for short. Both RDK versions use one kernel, built from `renesas_defconfig`.
-Its release is `6.18.20-rzv2h-rdk`, or `6.18.20-rzv2h-rdk-rt` with
-`--variant preempt-rt`. The two versions differ in the device tree that U-Boot
+RZ/V2H Robotic Development Kit, RDK for short. The kernel configuration is
+`renesas_defconfig`. The release is `6.18.20-rzv2h-rdk`, or
+`6.18.20-rzv2h-rdk-rt` with `--variant preempt-rt`.
+
+Both RDK versions use one kernel. They differ in the device tree that U-Boot
 loads and in the IPL.
 
 | Board | RAM | Device tree | IPL |
@@ -13,7 +15,7 @@ loads and in the IPL.
 
 ```bash
 ./build.sh help rzv2h-rdk
-./build.sh rzv2h-rdk                          # kernel, modules, IPL, deploy
+./build.sh rzv2h-rdk                          # kernel, modules, boot chain, deploy
 ./build.sh rzv2h-rdk --variant preempt-rt
 ./build.sh rzv2h-rdk modules all vspm         # one module
 IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl
@@ -23,16 +25,21 @@ IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl
 
 `mali_kbase` and `uvcs_drv` build from proprietary Renesas tarballs that are
 not in git. Put them in `vendor/` first, as [vendor/README.md](vendor/README.md)
-describes, or point `MALI_DDK_TAR` and `UVCS_TAR` at them. Without the
-tarballs those two modules fail and `all` stops after `modules`.
-`./build.sh rzv2h-rdk deploy` then deploys the rest.
+describes, or point `MALI_DDK_TAR` and `UVCS_TAR` at them.
 
-## IPL
+Without the tarballs those two modules fail and `all` stops after `modules`.
+`./build.sh rzv2h-rdk deploy` still collects the kernel and the other modules,
+but `verify` reports the two missing modules and `install` refuses that tree.
 
-`ipl` builds BL2 and the FIP, which holds TF-A BL31 and U-Boot, for each
-board in `IPL_BOARDS`. `ipl/machine-features.conf` sets the Multi-OS mode, and
-the default mode is remoteproc. `IPL_FEATURES="<options>"` or
-`IPL_FEATURES_FILE=<file>` picks another mode.
+## Boot chain
+
+| Target | Builds | Needed to boot a new kernel |
+|---|---|---|
+| `ipl` | BL2 and the FIP, which holds TF-A BL31 and U-Boot, for each board in `IPL_BOARDS` | no |
+
+`ipl/machine-features.conf` sets the Multi-OS mode, and the default mode is
+remoteproc. `IPL_FEATURES="<options>"` or `IPL_FEATURES_FILE=<file>` picks
+another mode.
 
 | Sub-command | What it does |
 |---|---|
@@ -46,6 +53,36 @@ output to `workspace/rzv2h-rdk/ipl-out` (`IPL_OUT_DIR`).
 [ipl/README.md](ipl/README.md) describes the options, the modes and how to
 flash.
 
+`ipl` only builds files. Nothing in this repository writes the board's boot
+media.
+
+U-Boot imports `/boot/uEnv.txt` from microSD partition 2. It loads
+`/boot/Image` and `/boot/dtb/renesas/rzv2h-rdk-<ver>.dtb`, and applies each
+overlay that `uEnv.txt` enables with `enable_overlay_<name>=1`. The remoteproc
+nodes for CM33 and CR8 exist only in `rzv2h-rdk-remoteproc.dtbo`. Keep
+`enable_overlay_remoteproc=1` with the remoteproc IPL and leave it unset in
+the other IPL modes. [boot/uEnv.txt](boot/uEnv.txt) is a template for the
+remoteproc mode.
+
+## Out-of-tree modules
+
+The board builds `mmngr`, `mmngrbuf`, `vspm`, `vspm_if`, `mali_kbase` (the
+Mali-G31 GPU driver) and `uvcs_drv` (the video codec driver).
+[modules/](modules) pins their sources and [patches/](patches) holds their
+patches.
+
+## Changing the sources
+
+The build uses what you change in `workspace/rzv2h-rdk/` and says so. The
+[main page](../../README.md#changing-the-sources) has the rules. For this
+board:
+
+- A changed TF-A or U-Boot tree of the IPL is built as it is. It then does not
+  get a pin or a patch that changed in this repository, and the build says
+  that too. `ipl force` goes back to the pinned, patched sources.
+- `mali_kbase` and `uvcs_drv` come from tarballs. The build uses your changes
+  to them but cannot tell that there are any.
+
 ## Deploy tree
 
 `workspace/rzv2h-rdk/deploy/` has the layout of the board's rootfs:
@@ -54,18 +91,11 @@ flash.
 boot/Image
 boot/dtb/renesas/rzv2h-rdk-{ver1,ver101}.dtb
 boot/dtb/renesas/overlays/rzv2h-rdk-*.dtbo
-boot/uEnv.txt                                   from boot/uEnv.txt of this directory
+boot/uEnv.txt                                   template, from boot/uEnv.txt of this directory
 boot/{bl2_bp_esd,fip}-rzv2h-rdk-<ver>.bin       IPL, for flashing only
 usr/lib/modules/<release>/                      in-tree modules, out-of-tree ones in extra/
 deploy-info.txt
 ```
-
-U-Boot imports `/boot/uEnv.txt` from microSD partition 2. It loads
-`/boot/Image` and `/boot/dtb/renesas/rzv2h-rdk-<ver>.dtb`, and applies each
-overlay that `uEnv.txt` enables with `enable_overlay_<name>=1`. The remoteproc
-nodes for CM33 and CR8 exist only in `rzv2h-rdk-remoteproc.dtbo`. Keep
-`enable_overlay_remoteproc=1` with the remoteproc IPL and leave it unset in
-the other IPL modes.
 
 ## On the board
 
@@ -74,15 +104,26 @@ the other IPL modes.
 SSHPASS=<password> ./build.sh rzv2h-rdk install <user>@<board-ip> --reboot
 ```
 
-`install` copies the kernel, the device trees and the modules. It never
-copies the IPL files (`bl2_*`, `fip-*`) or `uEnv.txt`, because
-`INSTALL_EXCLUDE` in `board.conf` names them. The IPL only takes effect once
-you write it to the boot media, as [ipl/README.md](ipl/README.md) describes,
-and the board keeps its own `uEnv.txt`.
+`verify` checks that the kernel, the device trees of both versions, the
+overlays and the modules are there and belong to one build.
+
+`install` replaces `/boot/Image`, the device trees and
+`/usr/lib/modules/<release>`. It never copies the IPL files (`bl2_*`, `fip-*`)
+or `/boot/uEnv.txt`, because `INSTALL_EXCLUDE` in `board.conf` names them. The
+IPL only takes effect once you write it to the boot media, as
+[ipl/README.md](ipl/README.md) describes, and the board keeps its own
+`uEnv.txt`. Copy the template to the board by hand once.
 
 The standard build has the same release as the stock kernel, so `install`
-replaces `/usr/lib/modules/6.18.20-rzv2h-rdk`. It first saves the old module
-tree, `/boot/Image` and the device trees in
+replaces the stock module tree. The preempt-rt build has its own module tree,
+`6.18.20-rzv2h-rdk-rt`, next to the standard one. `/boot/Image` is one file,
+so the board boots the kernel that was installed last.
+
+`install` reads and writes the rootfs of the running system. U-Boot loads
+`/boot/Image` from microSD partition 2. If the rootfs is somewhere else, for
+example on an SSD, the new kernel does not boot, and the check after
+`--reboot` reports that the board runs another build.
+
+`install` saves everything it replaces in
 `~/rdk-utils-backup/rzv2h-rdk-<time>/` on the board. To go back, run
-`sudo sh restore.sh` there and reboot. The preempt-rt build installs next to
-the standard one as `6.18.20-rzv2h-rdk-rt`.
+`sudo sh restore.sh` there and reboot. The backups stay until you remove them.

@@ -1,7 +1,8 @@
 # RZ/V2H RDK IPL for ver1 and ver101
 
 This directory holds the tools that build the IPL for the two RZ/V2H RDK boards from
-source. RDK is short for Robotic Development Kit. The IPL is BL2 and a FIP with BL31 and U-Boot. The patches are in `../patches/`.
+source. RDK is short for Robotic Development Kit. The IPL is BL2 and a FIP with BL31 and
+U-Boot. The patches are in `../patches/`.
 
 | Board | RAM | Ethernet PHY reset | TF-A `BOARD` | U-Boot defconfig | Kernel DT loaded by U-Boot |
 |---|---|---|---|---|---|
@@ -112,7 +113,8 @@ local change, whether it is an edit, a new file or a commit of your own.
   not touch `out/` and deletes nothing.
 - `-a` builds a tree that has local changes as it is, and checks out and patches the other
   trees. It prints a `Modified source:` line for each tree it keeps, and `ipl-info.md` names
-  them. `./build.sh rzv2h-rdk ipl` runs the script with `-a`.
+  them. A kept tree does not get a pin or a patch that changed since it was patched, and
+  the line says so. `./build.sh rzv2h-rdk ipl` runs the script with `-a`.
 - `-k` builds the trees in `work/` as they are. `ipl-info.md` then says so, because nobody
   can reproduce that build from the patches.
 - To keep a change for every build, turn it into a patch:
