@@ -1,9 +1,7 @@
 # rdk-utils
 
 Build the Linux kernel, out-of-tree modules and boot chain for Renesas
-development boards from source, with one script: `build.sh`. Everything is
-fetched at pinned revisions and built into `workspace/<board>/`; the result is
-a tree in the board's rootfs layout, ready to copy onto the board.
+development boards from source with one script, `build.sh`.
 
 | Board | `<board>` | Kernel release | Board page |
 |---|---|---|---|
@@ -12,7 +10,58 @@ a tree in the board's rootfs layout, ready to copy onto the board.
 
 ## Quick start
 
-Ubuntu 24.04 host (or container), about 30GB free per board.
+You need an Ubuntu 24.04 host or container and about 30GB of free disk space
+per board.
+
+### With the menu
+
+```bash
+./build.sh
+```
+
+Run without arguments on a terminal, `build.sh` opens a menu. Start here if
+you are new to the repository.
+
+```
+┌───────────────────────── rdk-utils: rzv2h-rdk ───────────────────────────┐
+│ Board:        RZ/V2H RDK (ver1, ver101) (rzv2h-rdk)                      │
+│ Kernel type:  standard                                                   │
+│ IPL_BOARDS:   ver101                                                     │
+│ Built:        6.18.20-rzv2h-rdk                                          │
+│ Output:       workspace/rzv2h-rdk/deploy                                 │
+│ ┌──────────────────────────────────────────────────────────────────────┐ │
+│ │R  Run again                     all, starts at once                  │ │
+│ │1  Build everything              start here                           │ │
+│ │2  Put the build on a board      over the network                     │ │
+│ │3  Check the build               without a board                      │ │
+│ │4  Rebuild one part only         kernel, modules, ...                 │ │
+│ │5  Change kernel options         menuconfig                           │ │
+│ │6  Delete the build output       sources are kept                     │ │
+│ │-  ------------------------------------------------------------------ │ │
+│ │S  Settings                      board, kernel type, options          │ │
+│ │T  Check this PC                 install missing tools                │ │
+│ └──────────────────────────────────────────────────────────────────────┘ │
+├──────────────────────────────────────────────────────────────────────────┤
+│                       <Select>            < Exit >                       │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Every task says what it does, shows the equivalent `./build.sh` command and
+  asks before it runs.
+- A build shows its steps with their times. Press Esc, or click, to stop it.
+- "Run again" repeats the last command without questions.
+- "Put the build on a board" asks for `<user>@<ip>` and the password, and
+  tries the login and sudo before it copies anything.
+- The menu remembers the board, the kernel type, the options and the board
+  address for the next run. It remembers the password only if you agree.
+- When a build used sources you changed in the workspace, the result says so.
+
+The menu works with the keyboard and the mouse. It needs `dialog` and offers
+to install it when it is missing. `./build.sh --menu` opens it too. Without a
+terminal, as in scripts and CI, `build.sh` never opens the menu and never
+prompts.
+
+### With commands
 
 ```bash
 ./build.sh doctor <board>       # lists missing tools, then asks before installing them
@@ -22,7 +71,8 @@ Ubuntu 24.04 host (or container), about 30GB free per board.
 ```
 
 `rzv2h-rdk` also needs two proprietary tarballs in `boards/rzv2h-rdk/vendor/`
-for the GPU and codec modules, see its [vendor/README.md](boards/rzv2h-rdk/vendor/README.md).
+for the GPU and codec modules. Its [vendor/README.md](boards/rzv2h-rdk/vendor/README.md)
+says where to get them.
 
 The output is `workspace/<board>/deploy/`:
 
@@ -32,19 +82,19 @@ usr/lib/modules/<release>/
 deploy-info.txt          what was deployed, from which source
 ```
 
-`install` copies that tree onto the running board over ssh (password from
-`SSHPASS` or `--password`; ssh keys and passwordless sudo otherwise). It first
-runs `verify`, saves every file it replaces on the board in
-`~/rdk-utils-backup/<board>-<time>/` with a `restore.sh`, then runs depmod and
-checks every file. With `--reboot` it reboots the board, waits for it and checks
-the running kernel release. `--dry-run` lists what would be copied. Files a
-board must never get this way (e.g. the RZ/V2H IPL) are excluded by the board;
-the board pages say what to look out for.
+`install` copies that tree onto the running board over ssh. It takes the
+password from `SSHPASS` or `--password`. Without a password it uses ssh keys
+and passwordless sudo. It first runs `verify` and saves every file it replaces
+on the board in `~/rdk-utils-backup/<board>-<time>/`, next to a `restore.sh`.
+Then it runs depmod and checks every file. With `--reboot` it reboots the
+board, waits for it and checks the running kernel release. `--dry-run` lists
+what it would copy, and `--check` only tries the login and sudo. Each board
+excludes the files it must never get this way, for example the RZ/V2H IPL.
+The board pages say what to look out for.
 
-`build.sh` runs from any directory. Without a terminal (scripts, CI) it never
-prompts. On a terminal it opens a menu when run without arguments, and
-`doctor` (also run by `all`) asks before installing missing host packages
-(`-y`: without asking).
+`build.sh` runs from any directory. `doctor`, which `all` also runs, asks on
+a terminal before it installs missing host packages. `-y` installs them
+without asking.
 
 ## Commands
 
@@ -58,16 +108,16 @@ Targets every board has:
 
 | Target | What it does |
 |---|---|
-| `kernel` | Image, device trees, in-tree modules. Sub: `all defconfig menuconfig image dtbs modules install clean distclean reset-src` |
-| `modules` | out-of-tree modules (`modules all <name>` for one) |
-| `boot` | the board's boot chain targets (IPL, U-Boot, ...) |
-| `deploy` | collect what is built into `workspace/<board>/deploy/` |
-| `all` | `doctor`, then `kernel modules boot deploy` (the default) |
-| `clean` | `clean` on every target; sources and the kernel `.config` are kept |
-| `verify` | check the deploy tree without a board: release, variant, module vermagic, board files |
-| `install` | `install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <s>] [--dry-run]` |
+| `kernel` | Builds the Image, the device trees and the in-tree modules. Sub-commands: `all defconfig menuconfig image dtbs modules install clean distclean reset-src` |
+| `modules` | Builds the out-of-tree modules. `modules all <name>` builds one |
+| `boot` | Builds the board's boot chain, for example the IPL or U-Boot |
+| `deploy` | Collects what is built in `workspace/<board>/deploy/` |
+| `all` | Runs `doctor`, then `kernel`, `modules`, `boot` and `deploy`. This is the default target |
+| `clean` | Runs `clean` on every target. It keeps the sources and the kernel `.config` |
+| `verify` | Checks the deploy tree without a board: the release, the variant, the module vermagic and the board files |
+| `install` | `install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <s>] [--dry-run] [--check]` |
 
-Boards add their own targets (e.g. `ipl`); `./build.sh help <board>` lists them.
+Boards add their own targets, such as `ipl`. `./build.sh help <board>` lists them.
 
 A second run only rebuilds what changed and does not fetch again.
 
@@ -77,11 +127,10 @@ A second run only rebuilds what changed and does not fetch again.
 ./build.sh <board> --variant preempt-rt
 ```
 
-builds the PREEMPT_RT kernel, with its own release (the standard one plus
-`-rt`), so its modules do not overwrite the standard ones on the board.
-Switching variants regenerates the kernel config and rebuilds; `deploy`,
-`verify` and `install` take the same `--variant` and refuse a build of the
-other one.
+This builds the PREEMPT_RT kernel. Its release is the standard one plus `-rt`,
+so its modules do not overwrite the standard ones on the board. Switching
+variants regenerates the kernel config and rebuilds. `deploy`, `verify` and
+`install` take the same `--variant` and refuse a build of the other variant.
 
 ## Kernel configuration
 
@@ -91,23 +140,13 @@ other one.
 ./build.sh <board> kernel defconfig   # back to the board defconfig
 ```
 
-A `.config` the tool generated is regenerated on every build; one changed
-since (menuconfig, editor) is kept.
-
-## Menu
-
-```bash
-./build.sh            # on a terminal
-./build.sh --menu
-```
-
-Pick board, target, variant and options; the menu prints the equivalent
-command line and runs it. Needs `whiptail`.
+The tool regenerates a `.config` that it generated itself on every build. It
+keeps a `.config` you changed afterwards with menuconfig or an editor.
 
 ## Overriding paths and pins
 
-Any variable from a board's `board.conf` or the path layout can be set in the
-environment; it wins over the file:
+You can set any variable from a board's `board.conf` or from the path layout
+in the environment. The environment wins over the file:
 
 ```bash
 WORKSPACE_DIR=/data/ws ./build.sh rzv2h-rdk          # sources and output elsewhere
@@ -120,20 +159,37 @@ IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl     # board option, see 'help 
 |---|---|
 | `WORKSPACE_DIR` | `workspace/<board>` |
 | `KERNEL_DIR` | `$WORKSPACE_DIR/linux` |
-| `KERNEL_REV` | pinned commit in `board.conf`; empty builds the tree as it is |
+| `KERNEL_REV` | the commit pinned in `board.conf`. Empty builds the tree as it is |
 | `EXT_MODULES_SRC_DIR` | `$WORKSPACE_DIR/ext-modules` |
 | `KERNEL_MODULES_OUTPUT_DIR` | `$WORKSPACE_DIR/kernel-modules` |
 | `DOWNLOAD_DIR` | `$WORKSPACE_DIR/downloads` |
 | `DEPLOY_DIR` | `$WORKSPACE_DIR/deploy` |
 | `JOBS` | `nproc` |
 
-A kernel tree with local changes is never moved to the pinned commit: the
-build stops and says so.
+## Changing the sources
+
+You can edit the sources in `workspace/<board>/` and build again. The build
+uses your changes and says so in a line `Modified source: ...`. `all` lists
+those lines again at the end, and the menu shows them in its result box.
+
+| Source | Changed files | Your own commits | Back to the pinned source |
+|---|---|---|---|
+| kernel | built | built, if they are on top of the pinned commit | `kernel reset-src` for changed files |
+| TF-A of `rcar-v4h-sh` | built | built, if they are on top of the pinned commit | `git checkout` in the source tree |
+| out-of-tree modules | built | built, if they are on top of the pinned commit | `modules fetch <name>` |
+| IPL of `rzv2h-rdk` | built | built | `ipl force` |
+| U-Boot of `rcar-v4h-sh` | built | built | `uboot fetch` |
+
+The build stops, and changes nothing, when your commits are not based on the
+pinned commit. A module that comes as a tarball builds your changes too, but
+the build cannot tell that it has any.
 
 ## Adding a board
 
-One directory under `boards/`, no change to `build.sh` or `lib/`: see
-[docs/adding-a-board.md](docs/adding-a-board.md).
+A board is one directory under `boards/`. Nothing in `build.sh` or `lib/`
+changes. A board starts as a `board.conf` of seven lines.
+[docs/adding-a-board.md](docs/adding-a-board.md) goes through it step by step,
+and [docs/board-reference.md](docs/board-reference.md) lists every key.
 
 ## License
 
