@@ -1,82 +1,65 @@
-# R-Car Utility for the R-Car V4H Sparrow Hawk
+# rcar-v4h-sh: R-Car V4H Sparrow Hawk
 
-Standalone scripts to build and deploy the Linux kernel, modules, firmware,
-initramfs, TF-A BL31, and U-Boot FIT image (`fitImage`) for the R-Car V4H
-Sparrow Hawk.
-
-This branch (`ubuntu/rcar-v4h-sh`) is trimmed down to the Sparrow Hawk build
-only.
-
-## Hierarchy
-
-```
-.
-├── .claude/skills/         AI agent skills (see "AI agent skills" below)
-├── local-build-scripts/
-├── scripts/                rcar-driver.sh and helpers
-├── workspace/              kernel source (linux-sh/) and everything the build produces (gitignored)
-├── LICENSE
-└── README.md
-```
-
-### local-build-scripts
-
-Build scripts for the Sparrow Hawk kernel and fitImage. See
-[local-build-scripts/README.md](local-build-scripts/README.md) for the
-configuration and usage details.
-
-## Quick start
+Kernel, out-of-tree modules, fitImage and IPL for the R-Car V4H Sparrow Hawk
+(`sparrow_hawk_defconfig` + `sparrow_hawk.config`, release
+`6.18.54-rcarv4h-sh`, `-rcarv4h-sh-rt` with `--variant preempt-rt`).
 
 ```bash
-./scripts/rcar-driver.sh preflight
-./scripts/rcar-driver.sh smoke
+./build.sh help rcar-v4h-sh
+./build.sh rcar-v4h-sh                        # kernel, modules, boot chain, deploy
+./build.sh rcar-v4h-sh --variant preempt-rt
+./build.sh rcar-v4h-sh modules all cmem       # one module
+./build.sh rcar-v4h-sh fitimage               # after a kernel or boot.cmd change
 ```
 
-`smoke` builds and installs the kernel and external modules, builds BL31, the
-initramfs, and the fitImage, then verifies the artifacts.
+## Boot chain
 
-No configuration is needed. The build expects the kernel source in `workspace/linux-sh/`
-and offers to clone it (single branch) when it is missing. It writes all output
-under `workspace/`, next to these scripts. Uncomment a path
-in `config.ini` only to build somewhere else.
+| Target | Builds | Needed to boot a new kernel |
+|---|---|---|
+| `bl31` | TF-A BL31, loaded by every FIT configuration | yes |
+| `initramfs` | static busybox + PCIe driver and firmware, for a rootfs not on eMMC/SD | yes |
+| `fitimage` | `fitImage`: kernel, base DTB, overlays, BL31, initramfs, boot script | yes |
+| `uboot` | U-Boot `flash.bin` (needs `libgnutls28-dev` on the host) | no |
+| `ipl` | package that writes `flash.bin` to the QSPI flash ([ipl/burning](ipl/burning)) | no |
 
-The scripts in this repository fetch every input and build every deployable
-artifact. You do not need an external build system, a packaging step, or a
-pre-populated deploy directory.
+U-Boot loads `/boot/fitImage` and runs the script inside it
+([fit/boot.cmd](fit/boot.cmd)), which probes the cameras and display and
+picks the FIT configuration, e.g. `default#uio#fan-argon40`. The fan overlay
+is chosen from the U-Boot variable `fan` (`pwm` or `argon40`); with `fan`
+unset no fan overlay is applied.
 
-## AI agent skills
+`uboot` and `ipl` only build files. Nothing in this repository writes the
+board's flash.
 
-This repo includes skills that let an AI agent (Claude, Codex, GitHub Copilot)
-set up, build, verify, and deploy the Linux kernel and related components for
-the R-Car V4H Sparrow Hawk.
+## Out-of-tree modules
 
-Each skill is a file at `.claude/skills/<name>/SKILL.md`. An agent running from
-the root of this repository picks them up automatically.
+`cmem` (cmemdrv), `qos` and `gles` (PowerVR `pvrsrvkm` plus its GPU firmware),
+pinned in [modules/](modules) with patches in [patches/](patches).
 
-| Skill | Purpose | Use when |
-| --- | --- | --- |
-| `rcar-quick-start` | Entry point; orients you in the repo and dispatches to the right skill | New to the repo, or unsure which skill applies |
-| `rcar-setup-workspace` | Install host packages, clone `linux-sh`, run toolchain preflight | Fresh host/container, or a build fails on a missing tool |
-| `rcar-build` | Build kernel, dtbs, modules, external modules, TF-A BL31, initramfs, fitImage (incl. PREEMPT_RT), IPL burning package | Building or rebuilding after a source change |
-| `rcar-customize-kernel-config` | Edit `sparrow_hawk_defconfig` / config fragment, menuconfig, `KERNEL_VARIANT` | Enabling or disabling a driver or kernel feature |
-| `rcar-customize-devicetree` | Edit or add the base `.dts` and `.dtso` overlays (camera, display, fan, UIO) | Changing the board hardware description |
-| `rcar-customize-boot` | Edit `boot.cmd`, U-Boot auto-detection, FIT config string, load addresses | Controlling which overlay is selected at boot |
-| `rcar-customize-extmodules` | Add, patch, or re-pin out-of-tree modules: cmemdrv, qos, gles (pvrsrvkm) | Bumping a module revision or registering a new one |
-| `rcar-customize-initramfs` | Edit the init script, busybox config, bundled PCIe driver and PHY firmware | NVMe/USB boot fails, or an early-boot tool/firmware is needed |
-| `rcar-print-build-info` | Print current build state: resolved paths, artifacts, sizes, times | Answering "what is built right now?" |
-| `rcar-verify-build` | Verify artifacts without a board: fitImage, overlay apply, `modules.dep`, initramfs, IPL package | After any build, before deploying |
-| `rcar-deploy-image` | Back up, rsync fitImage/modules/firmware over ssh, reboot, confirm new kernel | Pushing a finished build to real hardware |
-| `rcar-verify-hardware` | Check the live board: selected FIT config, overlay nodes, driver binding | After deploy, or validating a device tree change on hardware |
+## Deploy tree
 
-### Typical flow
+`workspace/rcar-v4h-sh/deploy/` holds the board rootfs layout:
 
 ```
-rcar-setup-workspace
-  -> rcar-customize-*      (kernel-config | devicetree | boot | extmodules | initramfs)
-  -> rcar-build
-  -> rcar-verify-build
-  -> rcar-deploy-image
-  -> rcar-verify-hardware
+boot/fitImage
+boot/r8a779g3-sparrow-hawk.dtb
+boot/r8a779g3-sparrow-hawk-*.dtbo
+usr/lib/modules/<release>/                      in-tree + out-of-tree
+usr/lib/firmware/                               PCIe PHY and GPU firmware
+usr/lib/modules-load.d/  usr/lib/modprobe.d/    cmemdrv, pvrsrvkm, uio_pdrv_genirq
+usr/include/                                    cmemdrv and qos headers
+deploy-info.txt
 ```
 
-Start with `rcar-quick-start` if you are not sure which step you are on.
+## On the board
+
+```bash
+./build.sh rcar-v4h-sh verify
+SSHPASS=<password> ./build.sh rcar-v4h-sh install <user>@<board-ip> --reboot
+```
+
+`verify` checks that the fitImage carries the kernel just built, every overlay
+applies, and the modules and firmware match. `install` replaces
+`/boot/fitImage`; everything it replaces is saved in
+`~/rdk-utils-backup/rcar-v4h-sh-<time>/` on the board (`sudo sh restore.sh`,
+then reboot, to go back).
