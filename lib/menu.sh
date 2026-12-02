@@ -1,8 +1,14 @@
 # shellcheck shell=bash
 # Interactive menu (whiptail), organised by task for someone new to the repo.
 # No build logic: every entry assembles a build.sh command, shows it, runs it
-# behind a progress bar (output in workspace/<board>/logs/) and comes back. Remembered between runs in workspace/.last: board, kernel
-# type per board, last board address. MENU_DRY_RUN=1 prints instead of running.
+# behind a progress bar (output in workspace/<board>/logs/) and comes back.
+# Remembered between runs in workspace/.last: board, kernel type per board,
+# last board address. MENU_DRY_RUN=1 prints instead of running.
+#
+# Layout: every dialog is MENU_W wide and as high as its text. Text is folded
+# here, at word boundaries, so whiptail never breaks a line itself; fields are
+# "Label:" in a MENU_KW column; paths are shown relative to the repository,
+# which the line above the dialog names.
 
 MENU_LAST="${RDK_ROOT}/workspace/.last"
 # Arguments appended after --variant (install: --reboot).
@@ -46,8 +52,78 @@ menu_last_set() {
 		mv "${tmp}" "${MENU_LAST}"
 }
 
+MENU_W=76
+MENU_KW=14
+
 # whiptail with its answer on stdout.
-menu_wt() { whiptail --title "rdk-utils" --backtitle "${MENU_BACKTITLE:-rdk-utils}" "$@" 3>&1 1>&2 2>&3; }
+# MENU_TITLE names the screen.
+menu_wt() { whiptail --title "${MENU_TITLE:-rdk-utils}" --backtitle "rdk-utils in ${RDK_ROOT}" "$@" 3>&1 1>&2 2>&3; }
+
+# <path> relative to the repository when it is below it.
+menu_path() {
+	case "$1" in
+		"${RDK_ROOT}"/*) echo "${1#"${RDK_ROOT}"/}" ;;
+		*)               echo "$1" ;;
+	esac
+}
+
+# menu_kv <label> <value>: one field line, ending in a newline.
+menu_kv() { printf "%-${MENU_KW}s%s\n" "$1:" "$2"; }
+
+# menu_fit <text> <rows below the text> [<list rows>]
+# Fold <text> into MENU_T and size the dialog: MENU_H high, with a list of
+# MENU_N rows. Both shrink to the terminal; the list then scrolls.
+menu_fit() {
+	local below="$2" list="${3:-0}" rows lines
+	MENU_T="$(printf '%b' "$1" | fold -s -w $((MENU_W - 6)) | sed 's/ *$//')"
+	lines="$(printf '%s\n' "${MENU_T}" | wc -l)"
+	rows="$(tput lines 2>/dev/null)" || rows=24
+	MENU_N="${list}"
+	MENU_H=$((lines + below + list))
+	if [ "${MENU_H}" -gt $((rows - 2)) ]; then
+		MENU_N=$((list - (MENU_H - (rows - 2))))
+		[ "${MENU_N}" -ge 3 ] || MENU_N=3
+		[ "${list}" -gt 0 ] || MENU_N=0
+		MENU_H=$((rows - 2))
+	fi
+}
+
+# menu_msg <text>, menu_ask <text> [whiptail options]: message and yes/no.
+menu_msg() { menu_fit "$1" 6; menu_wt --msgbox "${MENU_T}" "${MENU_H}" "${MENU_W}"; }
+menu_ask() {
+	local text="$1"
+	shift
+	menu_fit "${text}" 6
+	menu_wt "$@" --yesno "${MENU_T}" "${MENU_H}" "${MENU_W}"
+}
+
+# menu_list <text> [whiptail options] -- <tag> <item>...
+# A list as wide as the text above it, so both start in the same column.
+menu_list() {
+	local text="$1" opts=() items=() tagw=0 notags=0 i w
+	shift
+	while [ $# -gt 0 ] && [ "$1" != -- ]; do
+		[ "$1" != --notags ] || notags=1
+		opts+=("$1")
+		shift
+	done
+	shift
+	items=("$@")
+	if [ "${notags}" = 0 ]; then
+		for ((i = 0; i < ${#items[@]}; i += 2)); do
+			[ "${#items[i]}" -le "${tagw}" ] || tagw="${#items[i]}"
+		done
+		tagw=$((tagw + 2))
+	fi
+	w=$((MENU_W - 8 - tagw))
+	for ((i = 1; i < ${#items[@]}; i += 2)); do
+		[ "${notags}" = 1 ] || items[i]=" ${items[i]}"
+		[ "${#items[i]}" -le "${w}" ] || items[i]="${items[i]:0:w-3}..."
+		items[i]="$(printf "%-${w}s" "${items[i]}")"
+	done
+	menu_fit "${text}" 7 $((${#items[@]} / 2))
+	menu_wt "${opts[@]}" --menu "${MENU_T}" "${MENU_H}" "${MENU_W}" "${MENU_N}" "${items[@]}"
+}
 
 # What a sub-command does, for the "one part" list.
 declare -gA MENU_SUB_DESC=(
@@ -84,9 +160,9 @@ menu_stages() {
 
 # Run the command with its output in <log>, behind a progress bar. The bar
 # moves one step per stage ("==> <board>: <stage>" in the log); the last log
-# line shows that a long stage is still alive.
+# line shows that a long stage is still alive. Sets MENU_TIME.
 menu_run_bg() {
-	local log="$1" pid n i=0 j name last el start="${SECONDS}" stages=()
+	local log="$1" pid n i=0 j name last el start="${SECONDS}" stages=() w=$((MENU_W - 6))
 	shift
 	stages=("$@")
 	n="${#stages[@]}"
@@ -98,46 +174,63 @@ menu_run_bg() {
 		for ((j = 0; j < n; j++)); do
 			[ "${stages[j]}" != "${name}" ] || i="${j}"
 		done
-		last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | cut -c1-72)"
+		last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//' | cut -c1-"${w}")"
 		el=$((SECONDS - start))
-		printf 'XXX\n%d\nStep %d of %d: %s        %d min %02d s\n\n%s\nXXX\n' \
-			$((i * 100 / n)) $((i + 1)) "${n}" "${stages[i]}" $((el / 60)) $((el % 60)) "${last}"
+		printf "XXX\n%d\n%-$((w - 12))s%12s\n\n%s\nXXX\n" $((i * 100 / n)) \
+			"Step $((i + 1)) of ${n}: ${stages[i]}" "$(printf '%d min %02d s' $((el / 60)) $((el % 60)))" "${last}"
 		sleep 1
-	done | whiptail --title "rdk-utils" --backtitle "Ctrl-C stops the run and leaves the menu" \
-		--gauge "Starting...\n\n " 10 78 0
+	done | whiptail --title "${MENU_TITLE}: running" --backtitle "Ctrl-C stops the run and leaves the menu" \
+		--gauge "Starting...\n\n " 9 "${MENU_W}" 0
+	el=$((SECONDS - start))
+	MENU_TIME="$(printf '%d min %02d s' $((el / 60)) $((el % 60)))"
 	wait "${pid}"
 }
 
 # Tell the user how a background run ended; on failure offer the log.
 menu_result() {
-	local rc="$1" log="$2" step view why
+	local rc="$1" log="$2" step view why text
 	if [ "${rc}" = 0 ]; then
-		menu_wt --msgbox "Finished.\n\n$(tail -n 8 "${log}" | tr -cd '[:print:]\n' | cut -c1-72)\n\nLog: ${log}" 20 78
+		text="Finished.\n\n$(menu_kv Command "${MENU_LINE}")\n"
+		case "${MENU_ARGS[1]}" in
+			verify)
+				text+="$(menu_kv Result "$(grep -a -A1 '^Result$' "${log}" | tail -n 1 | sed 's/^ *//')")\n"
+				;;
+			all | deploy)
+				[ -z "$(menu_built)" ] || text+="$(menu_kv Built "$(menu_built)")\n$(menu_kv Output "$(menu_path "${DEPLOY_DIR}")")\n"
+				;;
+		esac
+		text+="$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
+		MENU_TITLE="${MENU_TITLE}: finished" menu_msg "${text}"
 		return 0
 	fi
 	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
 	# The error itself in full; without one, the end of the log.
 	why="$(grep -a -E '^Error:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
-	[ -n "${why}" ] || why="$(tail -n 8 "${log}" | tr -cd '[:print:]\n' | cut -c1-72)"
-	if menu_wt --yes-button "View log" --no-button "Back" --yesno \
-		"Failed${step:+ at step \"${step}\"} (exit code ${rc}).\n\n${why}\n\nLog: ${log}" 22 78; then
+	[ -n "${why}" ] || why="$(tail -n 6 "${log}" | tr -cd '[:print:]\n')"
+	why="${why//"${RDK_ROOT}/"/}"
+	why="${why//\\/\\\\}"
+	text="Failed.\n\n${why}\n\n$(menu_kv Command "${MENU_LINE}")\n"
+	[ -z "${step}" ] || text+="$(menu_kv Step "${step}")\n"
+	text+="$(menu_kv "Exit code" "${rc}")\n$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"
+	if MENU_TITLE="${MENU_TITLE}: failed" menu_ask "${text}" --yes-button "View log" --no-button "Back"; then
 		view="$(mktemp)"
 		tail -n 500 "${log}" | tr -cd '[:print:]\n\t' > "${view}"
-		whiptail --title "${log##*/} (last 500 lines)" --scrolltext --textbox "${view}" 26 82
+		whiptail --title "${log##*/} (last 500 lines)" --scrolltext --textbox "${view}" \
+			$(($(tput lines 2>/dev/null || echo 24) - 2)) $(($(tput cols 2>/dev/null || echo 80) - 2))
 		rm -f "${view}"
 	fi
 }
 
-# menu_go <term|bg> <why>: show what will run and why, and run it once
+# menu_go <term|bg> <title> <why>: show what will run and why, and run it once
 # confirmed. term: in the terminal, for commands that ask questions or draw
 # their own screen. bg: behind a progress bar, output logged under
 # workspace/<board>/logs/.
 menu_go() {
-	local mode="$1" why="$2" rc log stages=()
-	menu_wt --yes-button "Run" --no-button "Back" \
-		--yesno "${why}\n\nThis runs:\n  ${MENU_LINE}" 18 78 || return 1
+	local mode="$1" why="$3" rc log rule stages=()
+	local MENU_TITLE="$2"
+	menu_ask "${why}\n\n$(menu_kv Command "${MENU_LINE}")" --yes-button "Run" --no-button "Back" || return 1
 	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
-		menu_wt --msgbox "Dry run, not started:\n  ${MENU_LINE}" 9 78
+		menu_msg "Dry run, not started.\n\n$(menu_kv Command "${MENU_LINE}")"
 		return 0
 	fi
 	if [ "${mode}" = bg ]; then
@@ -149,15 +242,17 @@ menu_go() {
 		return "${rc}"
 	fi
 	clear 2>/dev/null || true
-	echo "Running: ${MENU_LINE}"
-	echo
+	rule="$(printf '%*s' "${MENU_W}" '' | tr ' ' '-')"
+	echo "${MENU_TITLE}"
+	menu_kv Command "${MENU_LINE}"
+	echo "${rule}"
 	env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}"
 	rc=$?
-	echo
+	echo "${rule}"
 	if [ "${rc}" = 0 ]; then
-		echo "Finished."
+		echo "${MENU_TITLE}: finished."
 	else
-		echo "Failed (exit code ${rc}). The error is in the lines above."
+		echo "${MENU_TITLE}: failed (exit code ${rc}). The error is in the lines above."
 	fi
 	read -r -p "Press Enter to return to the menu. " _ || true
 	return "${rc}"
@@ -167,9 +262,9 @@ menu_go() {
 menu_tools_ok() {
 	"${RDK_ROOT}/build.sh" --no-menu doctor "$1" > /dev/null 2>&1 < /dev/null && return 0
 	MENU_ENV=() MENU_ARGS=(doctor "$1") MENU_LINE="./build.sh doctor $1"
-	menu_go term "This PC is missing tools the build needs. The next screen lists the packages and asks before installing them." || true
+	menu_go term "Check this PC" "This PC is missing tools the build needs. The next screen lists the packages and asks before installing them." || true
 	"${RDK_ROOT}/build.sh" --no-menu doctor "$1" > /dev/null 2>&1 < /dev/null && return 0
-	menu_wt --msgbox "Tools are still missing, so the build cannot start. Run \"Check this PC\" to see them." 9 70
+	menu_msg "Tools are still missing, so the build cannot start. Run \"Check this PC\" to see them."
 	return 1
 }
 
@@ -189,15 +284,13 @@ menu_built_variant() {
 menu_pick_board() {
 	local items=() b
 	for b in $(board_names); do items+=("${b}" "$(board_description "${b}")"); done
-	menu_wt ${1:+--default-item "$1"} --cancel-button "Back" \
-		--menu "Which board are you building for?" 16 78 8 "${items[@]}"
+	MENU_TITLE="Board" menu_list "Which board are you building for?" ${1:+--default-item "$1"} --cancel-button "Back" -- "${items[@]}"
 }
 
 menu_pick_variant() {
 	local items=(none "Standard kernel") v
 	for v in "${VARIANTS[@]}"; do items+=("$(rec_field "${v}" 1)" "$(rec_field "${v}" 3)"); done
-	menu_wt --notags --default-item "${1:-none}" --cancel-button "Back" \
-		--menu "Kernel type for the next build" 14 78 5 "${items[@]}"
+	MENU_TITLE="Kernel type" menu_list "Kernel type for the next build" --notags --default-item "${1:-none}" --cancel-button "Back" -- "${items[@]}"
 }
 
 # menu_pick_part: target and sub-command of one part; "<target> <sub>" on stdout.
@@ -207,7 +300,7 @@ menu_pick_part() {
 		case "${t}" in all | clean | verify) continue ;; esac
 		items+=("${t}" "$(target_desc "${t}")")
 	done
-	target="$(menu_wt --cancel-button "Back" --menu "Which part?" 20 78 11 "${items[@]}")" || return 1
+	target="$(MENU_TITLE="Rebuild one part" menu_list "Which part do you want to rebuild?" --cancel-button "Back" -- "${items[@]}")" || return 1
 	subs="$(target_subs "${target}")"
 	# shellcheck disable=SC2086
 	set -- ${subs}
@@ -217,23 +310,23 @@ menu_pick_part() {
 	fi
 	items=()
 	for s in "$@"; do items+=("${s}" "${MENU_SUB_DESC[${s}]:-}"); done
-	s="$(menu_wt --cancel-button "Back" --menu "${target}: what to do?" 20 78 11 "${items[@]}")" || return 1
+	s="$(MENU_TITLE="Rebuild one part: ${target}" menu_list "What should be done with ${target}?" --cancel-button "Back" -- "${items[@]}")" || return 1
 	echo "${target} ${s}"
 }
 
 # Ask where the board is; set MENU_ENV/MENU_ARGS/MENU_LINE for install.
 menu_ask_install() {
 	local board="$1" variant="$2" host pass
-	host="$(menu_wt --cancel-button "Back" --inputbox \
-		"Address of the board, as <user>@<ip>.\nThe board must be on and reachable over ssh." \
-		11 70 "$(menu_last_get host)")" || return 1
+	local MENU_TITLE="Put the build on a board"
+	menu_fit "Address of the board, as <user>@<ip>.\nThe board must be on and reachable over ssh." 7
+	host="$(menu_wt --cancel-button "Back" --inputbox "${MENU_T}" "${MENU_H}" "${MENU_W}" \
+		"$(menu_last_get host)")" || return 1
 	[ -n "${host}" ] || return 1
 	menu_last_set host "${host}"
-	pass="$(menu_wt --cancel-button "Back" --passwordbox \
-		"Password of ${host} (also used for sudo).\nLeave empty to use your ssh key. It is not saved." \
-		11 70)" || return 1
+	menu_fit "Password of ${host} (also used for sudo).\nLeave empty to use your ssh key. It is not saved." 7
+	pass="$(menu_wt --cancel-button "Back" --passwordbox "${MENU_T}" "${MENU_H}" "${MENU_W}")" || return 1
 	MENU_EXTRA=()
-	if menu_wt --yesno "Reboot the board after installing, so the new kernel runs?" 8 70; then
+	if menu_ask "Reboot the board after installing, so the new kernel runs?"; then
 		MENU_EXTRA=(--reboot)
 	fi
 	if [ -n "${pass}" ]; then
@@ -251,15 +344,15 @@ menu_settings() {
 	many="$(board_names | wc -l)"
 	while :; do
 		items=()
-		[ "${many}" -le 1 ] || items+=(board "Board          ${DESCRIPTION}")
-		[ "${#VARIANTS[@]}" = 0 ] || items+=(variant "Kernel type    ${variant:-standard}")
+		[ "${many}" -le 1 ] || items+=(board "$(menu_kv Board "${DESCRIPTION}")")
+		[ "${#VARIANTS[@]}" = 0 ] || items+=(variant "$(menu_kv "Kernel type" "${variant:-standard}")")
 		for o in "${OPTIONS[@]}"; do
 			name="$(rec_field "${o}" 1)"
-			items+=("opt:${name}" "$(printf '%-14s %s' "${name}" "${opt[${name}]}")")
+			items+=("opt:${name}" "$(menu_kv "${name}" "${opt[${name}]}")")
 		done
-		[ "${#items[@]}" -gt 0 ] || { menu_wt --msgbox "This board has no settings." 8 50; return 0; }
-		pick="$(menu_wt --notags --ok-button "Change" --cancel-button "Back" \
-			--menu "Settings. They apply to the next build and are remembered." 16 78 7 "${items[@]}")" || return 0
+		[ "${#items[@]}" -gt 0 ] || { menu_msg "This board has no settings."; return 0; }
+		pick="$(MENU_TITLE="Settings" menu_list "They apply to the next build and are remembered." \
+			--notags --ok-button "Change" --cancel-button "Back" -- "${items[@]}")" || return 0
 		case "${pick}" in
 			board)
 				return 10
@@ -277,8 +370,8 @@ menu_settings() {
 					items=()
 					IFS=',' read -r -a choices <<< "$(rec_field "${o}" 4)"
 					for v in "${choices[@]}"; do items+=("${v}" ""); done
-					v="$(menu_wt --default-item "${opt[${name}]}" --cancel-button "Back" \
-						--menu "${name}: $(rec_field "${o}" 2)" 14 78 5 "${items[@]}")" && opt["${name}"]="${v}"
+					v="$(MENU_TITLE="Settings: ${name}" menu_list "$(rec_field "${o}" 2)" --default-item "${opt[${name}]}" \
+						--cancel-button "Back" -- "${items[@]}")" && opt["${name}"]="${v}"
 				done
 				;;
 		esac
@@ -287,7 +380,8 @@ menu_settings() {
 
 # Menu of one board. Returns 10 to switch board.
 menu_board() {
-	local board="$1" variant task="build" items o name part built text kind mode
+	local board="$1" variant task key=1 items o name part built text kind mode out
+	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor)
 	local -A opt=()
 	local env=()
 
@@ -308,51 +402,54 @@ menu_board() {
 		kind="standard"
 		[ -z "${variant}" ] || kind="${variant}"
 		built="$(menu_built)"
-		text="Board:        ${DESCRIPTION} (${board})"
-		[ "${#VARIANTS[@]}" = 0 ] || text+="\nKernel type:  ${kind}"
+		out="$(menu_path "${DEPLOY_DIR}")"
+		text="$(menu_kv Board "${DESCRIPTION} (${board})")\n"
+		[ "${#VARIANTS[@]}" = 0 ] || text+="$(menu_kv "Kernel type" "${kind}")\n"
 		for o in "${OPTIONS[@]}"; do
 			name="$(rec_field "${o}" 1)"
-			text+="\n$(printf '%-13s %s' "${name}:" "${opt[${name}]}")"
+			text+="$(menu_kv "${name}" "${opt[${name}]}")\n"
 		done
-		text+="\nBuilt:        ${built:-nothing yet}\nOutput:       ${DEPLOY_DIR}"
+		text+="$(menu_kv Built "${built:-nothing yet}")\n$(menu_kv Output "${out}")"
 
 		items=(
-			build    "1. Build everything              (start here)"
-			install  "2. Put the build on a board      (over the network)"
-			verify   "3. Check the build"
-			part     "4. Rebuild one part only..."
-			config   "5. Change kernel options (menuconfig)"
-			clean    "6. Delete the build output"
-			sep      "   ----------------------------------------------"
-			settings "S. Settings: board, kernel type, options..."
-			doctor   "T. Check this PC, install missing tools"
+			1   "Build everything              start here"
+			2   "Put the build on a board      over the network"
+			3   "Check the build               without a board"
+			4   "Rebuild one part only         kernel, modules, ..."
+			5   "Change kernel options         menuconfig"
+			6   "Delete the build output       sources are kept"
+			" " "$(printf '%*s' $((MENU_W - 13)) '' | tr ' ' '-')"
+			S   "Settings                      board, kernel type, options"
+			T   "Check this PC                 install missing tools"
 		)
 
-		task="$(menu_wt --notags --default-item "${task}" --ok-button "Select" --cancel-button "Exit" \
-			--menu "${text}" 24 78 9 "${items[@]}")" || return 0
+		# The tags number the entries; they map to tasks below.
+		key="$(MENU_TITLE="rdk-utils: ${board}" menu_list "${text}" --default-item "${key}" --ok-button "Select" \
+			--cancel-button "Exit" -- "${items[@]}")" || return 0
+		task="${tasks[${key}]:-}"
 
 		case "${task}" in
 			build)
 				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-				menu_go bg "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in:\n  ${DEPLOY_DIR}\n\nThe first run downloads the sources (several GB). The output goes to a log; you see the progress here."  && task=install
+				menu_go bg "Build everything" "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in ${out}.\n\nThe first run downloads the sources (several GB). The output goes to a log; you see the progress here." && key=2
 				;;
 			install)
 				if [ -z "${built}" ]; then
-					menu_wt --msgbox "Nothing is built yet. Choose \"Build everything\" first." 8 60
-					task=build
+					menu_msg "Nothing is built yet. Choose \"Build everything\" first."
+					key=1
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				menu_go bg "Copy ${built} to the board. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
+				menu_go bg "Put the build on a board" "Copy ${built} to the board. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"
-				menu_go term "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing you see the package list and are asked before they are installed."
+				menu_go term "Check this PC" "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing you see the package list and are asked before they are installed."
 				;;
 			verify)
 				menu_command "${board}" verify "" "$(menu_built_variant)" >/dev/null
-				menu_go bg "Check that the build in ${DEPLOY_DIR} is complete and consistent, without a board."
+				menu_go bg "Check the build" "Check that the build in ${out} is complete and consistent, without a board."
 				;;
 			part)
 				part="$(menu_pick_part)" || continue
@@ -361,21 +458,18 @@ menu_board() {
 				menu_command "${board}" "$1" "${2:-}" "${variant}" "${env[@]}" >/dev/null
 				mode=bg
 				[ "${2:-}" != menuconfig ] || mode=term
-				menu_go "${mode}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
+				menu_go "${mode}" "Rebuild one part: $1${2:+ $2}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
 				;;
 			config)
 				menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
-				menu_go term "Open the kernel configuration editor. Later builds keep your changes; \"Rebuild one part > kernel > defconfig\" goes back to the board default."
+				menu_go term "Change kernel options" "Open the kernel configuration editor. Later builds keep your changes; \"Rebuild one part > kernel > defconfig\" goes back to the board default."
 				;;
 			clean)
 				menu_command "${board}" clean "" "" >/dev/null
-				menu_go bg "Delete the build output of the ${DESCRIPTION}. The downloaded sources and your kernel configuration are kept."
+				menu_go bg "Delete the build output" "Delete the build output of the ${DESCRIPTION}. The downloaded sources and your kernel configuration are kept."
 				;;
 			settings)
 				menu_settings || return 10
-				;;
-			sep)
-				task=build
 				;;
 		esac
 	done
