@@ -31,9 +31,21 @@ hook_kernel_installed() {
 	install_pcie_firmware "${dest}"
 }
 
-# LEGACY: run an unported boot-chain script of local-build-scripts/.
-rcar_legacy() {
-	local script="$1"
-	shift
-	( cd "${BOARD_DIR}/local-build-scripts" && "./${script}" "$@" )
+# Boot-chain directories, under WORKSPACE_DIR unless set in the environment.
+TFA_SRC_DIR="$(abspath "${TFA_SRC_DIR:-${WORKSPACE_DIR}/arm-trusted-firmware}")"
+TFA_OUTPUT_DIR="$(abspath "${TFA_OUTPUT_DIR:-${TFA_SRC_DIR}/release}")"
+UBOOT_SRC_DIR="$(abspath "${UBOOT_SRC_DIR:-${WORKSPACE_DIR}/u-boot}")"
+UBOOT_BUILD_DIR="$(abspath "${UBOOT_BUILD_DIR:-${WORKSPACE_DIR}/u-boot-build}")"
+UBOOT_OUTPUT_DIR="$(abspath "${UBOOT_OUTPUT_DIR:-${WORKSPACE_DIR}/u-boot-release}")"
+INITRAMFS_SRC_DIR="$(abspath "${INITRAMFS_SRC_DIR:-${WORKSPACE_DIR}/initramfs}")"
+INITRAMFS_OUTPUT_DIR="$(abspath "${INITRAMFS_OUTPUT_DIR:-${INITRAMFS_SRC_DIR}}")"
+FIT_OUTPUT_DIR="$(abspath "${FIT_OUTPUT_DIR:-${WORKSPACE_DIR}/fitimage}")"
+IPL_OUTPUT_DIR="$(abspath "${IPL_OUTPUT_DIR:-${WORKSPACE_DIR}/ipl-burning}")"
+INITRAMFS_NAME=uInitramfs.cpio.gz
+
+require_kernel_tree() {
+	kernel_tree_valid || die "no kernel tree at ${KERNEL_DIR}. Build it first: ./build.sh ${BOARD} kernel"
 }
+
+# shellcheck source=boards/rcar-v4h-sh/verify.sh
+source "${BOARD_DIR}/verify.sh"

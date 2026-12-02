@@ -1,10 +1,197 @@
 # shellcheck shell=bash
-# LEGACY SHIM: runs local-build-scripts/build_uboot.sh unchanged. Replace with a native
-# port of that script (and delete it) when the boot chain is ported.
+# U-Boot flash.bin (SPL + U-Boot proper) at UBOOT_SRCREV with patches/u-boot
+# (patches, config fragments, default environment). Build only: nothing is
+# written to the board.
+#
+# UBOOT_SRC_DIR is owned by this target: only a new or empty directory, or a
+# clone it marked as its own, is used, and it is reset on every build.
+
+UBOOT_PATCH_DIR="${BOARD_DIR}/patches/u-boot"
+# Where CONFIG_ENV_SOURCE_FILE="sparrowhawk" finds the environment.
+UBOOT_ENV_FILE=board/renesas/sparrowhawk/sparrowhawk.env
+UBOOT_ARTIFACTS=(flash.bin u-boot.bin u-boot-elf.srec u-boot-initial-env)
+UBOOT_MANAGED_KEY=rcar-utils.managed
+UBOOT_BUILD_MARK=.rcar-utils-uboot-build
+
+uboot_make() {
+	make -C "${UBOOT_SRC_DIR}" O="${UBOOT_BUILD_DIR}" ARCH=arm CROSS_COMPILE="${CROSS_COMPILE}" "$@"
+}
+
+is_inside() { case "$1/" in "$2/"*) return 0 ;; esac; return 1; }
+
+# The three directories are emptied or reset: refuse dangerous or overlapping ones.
+uboot_check_dirs() {
+	local d bad name
+	for name in UBOOT_SRC_DIR UBOOT_BUILD_DIR UBOOT_OUTPUT_DIR; do
+		d="${!name}"
+		for bad in / "$(abspath "${HOME:-/}")" "${WORKSPACE_DIR}" "${BOARD_DIR}" "${RDK_ROOT}"; do
+			[ "${d}" != "${bad}" ] || die "${name}=${d} is not allowed (/, \$HOME, WORKSPACE_DIR, the repository)"
+		done
+	done
+	for name in "UBOOT_SRC_DIR UBOOT_BUILD_DIR" "UBOOT_SRC_DIR UBOOT_OUTPUT_DIR" "UBOOT_BUILD_DIR UBOOT_OUTPUT_DIR"; do
+		set -- ${name}
+		if is_inside "${!1}" "${!2}" || is_inside "${!2}" "${!1}"; then
+			die "$1 and $2 must be separate directories (${!1}, ${!2})"
+		fi
+	done
+}
+
+# Every missing build dependency at once.
+uboot_check_tools() {
+	local missing=() c
+	for c in git make bison flex bc swig python3 python3-config srec_cat "${CROSS_COMPILE}gcc"; do
+		command -v "${c}" >/dev/null 2>&1 || missing+=("${c}")
+	done
+	# The prefix maps need gcc >= 13.
+	"${CROSS_COMPILE}gcc" -fcanon-prefix-map -E -x c /dev/null >/dev/null 2>&1 || missing+=("${CROSS_COMPILE}gcc>=13")
+	python3 -c 'import elftools' 2>/dev/null || missing+=(python3-pyelftools)
+	python3 -c 'import setuptools' 2>/dev/null || missing+=(python3-setuptools)
+	[ -f /usr/include/gnutls/gnutls.h ] || missing+=(libgnutls28-dev)
+	[ -f /usr/include/openssl/ssl.h ] || missing+=(libssl-dev)
+	if [ "${#missing[@]}" -gt 0 ]; then
+		echo "Error: missing U-Boot build dependencies: ${missing[*]}" >&2
+		echo "       Install on Ubuntu 24.04: sudo apt install bison flex bc swig python3-dev \\" >&2
+		echo "         python3-pyelftools python3-setuptools libgnutls28-dev libssl-dev srecord \\" >&2
+		echo "         gcc-aarch64-linux-gnu" >&2
+		exit 1
+	fi
+}
+
+# new (missing or empty), managed (our clone) or foreign.
+uboot_src_state() {
+	if [ ! -e "${UBOOT_SRC_DIR}" ] || { [ -d "${UBOOT_SRC_DIR}" ] && [ -z "$(ls -A "${UBOOT_SRC_DIR}")" ]; }; then
+		echo new
+	elif [ "$(git -C "${UBOOT_SRC_DIR}" config --local --get "${UBOOT_MANAGED_KEY}" 2>/dev/null)" = true ]; then
+		echo managed
+	else
+		echo foreign
+	fi
+}
+
+uboot_require_managed() {
+	[ "$(uboot_src_state)" = managed ] ||
+		die "${UBOOT_SRC_DIR} is not a U-Boot clone made by this target, which resets it on every build; point UBOOT_SRC_DIR to a new or empty directory"
+}
+
+uboot_reset_tree() {
+	uboot_require_managed
+	git -C "${UBOOT_SRC_DIR}" checkout -q -f "${UBOOT_SRCREV}" || die "checkout ${UBOOT_SRCREV} failed"
+	git -C "${UBOOT_SRC_DIR}" clean -qxfd || die "git clean failed"
+}
+
+# Clean checkout of UBOOT_SRCREV, shallow when the server allows it.
+uboot_fetch() {
+	case "$(uboot_src_state)" in
+		new)
+			echo "Creating ${UBOOT_SRC_DIR}"
+			mkdir -p "${UBOOT_SRC_DIR}" && git -C "${UBOOT_SRC_DIR}" init -q &&
+				git -C "${UBOOT_SRC_DIR}" config --local "${UBOOT_MANAGED_KEY}" true || die "cannot create ${UBOOT_SRC_DIR}"
+			;;
+		managed) echo "u-boot: using ${UBOOT_SRC_DIR}, resetting it to ${UBOOT_SRCREV}" ;;
+		*) uboot_require_managed ;;
+	esac
+	if ! git -C "${UBOOT_SRC_DIR}" cat-file -e "${UBOOT_SRCREV}^{commit}" 2>/dev/null; then
+		echo "Fetching ${UBOOT_SRCREV} from ${UBOOT_URL}"
+		git -C "${UBOOT_SRC_DIR}" fetch -q --depth 1 "${UBOOT_URL}" "${UBOOT_SRCREV}" ||
+			git -C "${UBOOT_SRC_DIR}" fetch -q --tags "${UBOOT_URL}" || die "fetch from ${UBOOT_URL} failed"
+	fi
+	uboot_reset_tree
+}
+
+uboot_build() {
+	local p frags=() f cc dir
+
+	uboot_check_tools
+	uboot_fetch
+
+	# Patches as working-tree changes, in series order.
+	while read -r p || [ -n "${p}" ]; do
+		case "${p}" in ""|\#*) continue ;; esac
+		git -C "${UBOOT_SRC_DIR}" apply "${UBOOT_PATCH_DIR}/${p}" || die "failed to apply ${p}"
+		echo "  applied ${p}"
+	done < "${UBOOT_PATCH_DIR}/series"
+	install -m 644 "${UBOOT_PATCH_DIR}/sparrowhawk.env" "${UBOOT_SRC_DIR}/${UBOOT_ENV_FILE}" || exit 1
+	echo "  env: ${UBOOT_PATCH_DIR}/sparrowhawk.env"
+
+	# Fresh build directory; only one marked as ours is removed.
+	if [ -d "${UBOOT_BUILD_DIR}" ] && [ -n "$(ls -A "${UBOOT_BUILD_DIR}")" ]; then
+		[ -f "${UBOOT_BUILD_DIR}/${UBOOT_BUILD_MARK}" ] ||
+			die "${UBOOT_BUILD_DIR} is not empty and was not created by this target"
+		rm -rf "${UBOOT_BUILD_DIR:?}"
+	fi
+	mkdir -p "${UBOOT_BUILD_DIR}" && touch "${UBOOT_BUILD_DIR}/${UBOOT_BUILD_MARK}" || exit 1
+
+	for f in "${UBOOT_FRAGMENTS[@]}"; do frags+=("${UBOOT_PATCH_DIR}/${f}"); done
+	(
+		# U-Boot sets up its own flags.
+		unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS GIT_DIR GIT_WORK_TREE
+		uboot_make "${UBOOT_DEFCONFIG}" || die "${UBOOT_DEFCONFIG} failed"
+		( cd "${UBOOT_BUILD_DIR}" && "${UBOOT_SRC_DIR}/scripts/kconfig/merge_config.sh" -m .config "${frags[@]}" ) ||
+			die "merge_config.sh failed"
+		uboot_make olddefconfig || die "olddefconfig failed"
+
+		# An empty .scmversion keeps the version plain "2026.10".
+		: > "${UBOOT_SRC_DIR}/.scmversion" && : > "${UBOOT_BUILD_DIR}/.scmversion" || exit 1
+		# Prefix maps hide the build paths.
+		cc="${CROSS_COMPILE}gcc -fcanon-prefix-map"
+		for dir in "${UBOOT_SRC_DIR}" "${UBOOT_BUILD_DIR}"; do
+			cc+=" -fmacro-prefix-map=${dir}=${UBOOT_DEBUG_PREFIX} -fdebug-prefix-map=${dir}=${UBOOT_DEBUG_PREFIX}"
+		done
+		banner "Build U-Boot"
+		uboot_make CC="${cc}" -j"$(jobs_count)" all || die "U-Boot build failed"
+		uboot_make CC="${cc}" u-boot-initial-env || die "u-boot-initial-env failed"
+	) || exit 1
+
+	banner "Install U-Boot artifacts"
+	install -d "${UBOOT_OUTPUT_DIR}" || exit 1
+	uboot_remove_artifacts
+	for f in "${UBOOT_ARTIFACTS[@]}"; do
+		[ -f "${UBOOT_BUILD_DIR}/${f}" ] || die "${UBOOT_BUILD_DIR}/${f} was not produced"
+		install -m 644 "${UBOOT_BUILD_DIR}/${f}" "${UBOOT_OUTPUT_DIR}/${f}" || exit 1
+		echo "  ${f}"
+	done
+	install -m 644 "${UBOOT_BUILD_DIR}/.config" "${UBOOT_OUTPUT_DIR}/u-boot.config" || exit 1
+	echo "  u-boot.config"
+	ls -l "${UBOOT_OUTPUT_DIR}/flash.bin"
+}
+
+uboot_remove_artifacts() {
+	local f
+	for f in "${UBOOT_ARTIFACTS[@]}" u-boot.config; do
+		rm -f "${UBOOT_OUTPUT_DIR:?}/${f}" || exit 1
+	done
+}
+
+uboot_clean() {
+	if [ "$(uboot_src_state)" = managed ]; then
+		echo "Resetting ${UBOOT_SRC_DIR}"
+		uboot_reset_tree
+	elif [ -e "${UBOOT_SRC_DIR}" ]; then
+		echo "Leaving ${UBOOT_SRC_DIR} untouched (not created by this target)"
+	fi
+	if [ -f "${UBOOT_BUILD_DIR}/${UBOOT_BUILD_MARK}" ]; then
+		echo "Removing ${UBOOT_BUILD_DIR}"
+		rm -rf "${UBOOT_BUILD_DIR:?}"
+	elif [ -e "${UBOOT_BUILD_DIR}" ]; then
+		echo "Leaving ${UBOOT_BUILD_DIR} untouched (not created by this target)"
+	fi
+	if [ -d "${UBOOT_OUTPUT_DIR}" ]; then
+		echo "Removing the U-Boot artifacts from ${UBOOT_OUTPUT_DIR}"
+		uboot_remove_artifacts
+		rmdir --ignore-fail-on-non-empty "${UBOOT_OUTPUT_DIR}"
+	fi
+	return 0
+}
 
 target_uboot() {
+	uboot_check_dirs
+	echo "Source directory: ${UBOOT_SRC_DIR}"
+	echo "Build directory:  ${UBOOT_BUILD_DIR}"
+	echo "Output directory: ${UBOOT_OUTPUT_DIR}"
 	case "${1:-all}" in
-		all|fetch|clean) rcar_legacy build_uboot.sh "${1:-all}" ;;
-		*) die "uboot: unknown sub-command '$1' (one of: all fetch clean)" ;;
+		all)   uboot_build ;;
+		fetch) uboot_fetch ;;
+		clean) uboot_clean ;;
+		*)     die "uboot: unknown sub-command '$1' (one of: all fetch clean)" ;;
 	esac
 }
