@@ -657,6 +657,7 @@ menu_run() {
 	menu_need_dialog
 	# Ctrl-C: the board menu (a subshell) decides, this shell cleans up after it.
 	MENU_STTY="$(stty -g 2>/dev/null)"
+	export DIALOGRC="${DIALOGRC:-${RDK_ROOT}/lib/dialogrc}"
 	trap ':' INT
 	trap 'menu_clear' EXIT
 	board="$(menu_last_get board)"

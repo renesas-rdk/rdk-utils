@@ -1,0 +1,12 @@
+# Look of the menu (lib/menu.sh). Everything not set here is dialog's default.
+# One border colour on all four sides and no shadow: the default draws the
+# top and left border white on white, which many terminal themes do not show.
+use_shadow = OFF
+border_color = (BLACK,WHITE,OFF)
+border2_color = border_color
+menubox_border_color = border_color
+menubox_border2_color = border_color
+inputbox_border_color = border_color
+inputbox_border2_color = border_color
+searchbox_border_color = border_color
+searchbox_border2_color = border_color
