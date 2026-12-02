@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Interactive menu (whiptail), organised by task for someone new to the repo.
 # No build logic: every entry assembles a build.sh command, shows it, runs it
-# and comes back. Remembered between runs in workspace/.last: board, kernel
+# behind a progress bar (output in workspace/<board>/logs/) and comes back. Remembered between runs in workspace/.last: board, kernel
 # type per board, last board address. MENU_DRY_RUN=1 prints instead of running.
 
 MENU_LAST="${RDK_ROOT}/workspace/.last"
@@ -68,17 +68,89 @@ declare -gA MENU_SUB_DESC=(
 	[busybox]="Build busybox only"
 )
 
-# Show what will run and why; run it once confirmed, then wait for Enter.
+# Stages of <target> for the progress bar; boot expands to the board's chain.
+menu_stages() {
+	local t
+	case "$1" in
+		all)
+			for t in "${ALL_TARGETS[@]}"; do
+				if [ "${t}" = boot ]; then printf '%s\n' "${BOOT_TARGETS[@]}"; else echo "${t}"; fi
+			done
+			;;
+		boot) printf '%s\n' "${BOOT_TARGETS[@]}" ;;
+		*)    echo "$1" ;;
+	esac | grep .
+}
+
+# Run the command with its output in <log>, behind a progress bar. The bar
+# moves one step per stage ("==> <board>: <stage>" in the log); the last log
+# line shows that a long stage is still alive.
+menu_run_bg() {
+	local log="$1" pid n i=0 j name last el start="${SECONDS}" stages=()
+	shift
+	stages=("$@")
+	n="${#stages[@]}"
+	mkdir -p "$(dirname "${log}")" || return 1
+	env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > "${log}" 2>&1 < /dev/null &
+	pid=$!
+	while kill -0 "${pid}" 2>/dev/null; do
+		name="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
+		for ((j = 0; j < n; j++)); do
+			[ "${stages[j]}" != "${name}" ] || i="${j}"
+		done
+		last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | cut -c1-72)"
+		el=$((SECONDS - start))
+		printf 'XXX\n%d\nStep %d of %d: %s        %d min %02d s\n\n%s\nXXX\n' \
+			$((i * 100 / n)) $((i + 1)) "${n}" "${stages[i]}" $((el / 60)) $((el % 60)) "${last}"
+		sleep 1
+	done | whiptail --title "rdk-utils" --backtitle "Ctrl-C stops the run and leaves the menu" \
+		--gauge "Starting...\n\n " 10 78 0
+	wait "${pid}"
+}
+
+# Tell the user how a background run ended; on failure offer the log.
+menu_result() {
+	local rc="$1" log="$2" step view why
+	if [ "${rc}" = 0 ]; then
+		menu_wt --msgbox "Finished.\n\n$(tail -n 8 "${log}" | tr -cd '[:print:]\n' | cut -c1-72)\n\nLog: ${log}" 20 78
+		return 0
+	fi
+	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
+	# The error itself in full; without one, the end of the log.
+	why="$(grep -a -E '^Error:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
+	[ -n "${why}" ] || why="$(tail -n 8 "${log}" | tr -cd '[:print:]\n' | cut -c1-72)"
+	if menu_wt --yes-button "View log" --no-button "Back" --yesno \
+		"Failed${step:+ at step \"${step}\"} (exit code ${rc}).\n\n${why}\n\nLog: ${log}" 22 78; then
+		view="$(mktemp)"
+		tail -n 500 "${log}" | tr -cd '[:print:]\n\t' > "${view}"
+		whiptail --title "${log##*/} (last 500 lines)" --scrolltext --textbox "${view}" 26 82
+		rm -f "${view}"
+	fi
+}
+
+# menu_go <term|bg> <why>: show what will run and why, and run it once
+# confirmed. term: in the terminal, for commands that ask questions or draw
+# their own screen. bg: behind a progress bar, output logged under
+# workspace/<board>/logs/.
 menu_go() {
-	local why="$1" rc
+	local mode="$1" why="$2" rc log stages=()
 	menu_wt --yes-button "Run" --no-button "Back" \
-		--yesno "${why}\n\nThis runs:\n  ${MENU_LINE}" 18 78 || return 0
+		--yesno "${why}\n\nThis runs:\n  ${MENU_LINE}" 18 78 || return 1
+	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
+		menu_wt --msgbox "Dry run, not started:\n  ${MENU_LINE}" 9 78
+		return 0
+	fi
+	if [ "${mode}" = bg ]; then
+		log="${WORKSPACE_DIR}/logs/$(date +%Y%m%d-%H%M%S)-${MENU_ARGS[1]}.log"
+		mapfile -t stages < <(menu_stages "${MENU_ARGS[1]}")
+		menu_run_bg "${log}" "${stages[@]}"
+		rc=$?
+		menu_result "${rc}" "${log}"
+		return "${rc}"
+	fi
 	clear 2>/dev/null || true
 	echo "Running: ${MENU_LINE}"
 	echo
-	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
-		return 0
-	fi
 	env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}"
 	rc=$?
 	echo
@@ -88,6 +160,17 @@ menu_go() {
 		echo "Failed (exit code ${rc}). The error is in the lines above."
 	fi
 	read -r -p "Press Enter to return to the menu. " _ || true
+	return "${rc}"
+}
+
+# The host tools of <board> are all there; asks to install them if not.
+menu_tools_ok() {
+	"${RDK_ROOT}/build.sh" --no-menu doctor "$1" > /dev/null 2>&1 < /dev/null && return 0
+	MENU_ENV=() MENU_ARGS=(doctor "$1") MENU_LINE="./build.sh doctor $1"
+	menu_go term "This PC is missing tools the build needs. The next screen lists the packages and asks before installing them." || true
+	"${RDK_ROOT}/build.sh" --no-menu doctor "$1" > /dev/null 2>&1 < /dev/null && return 0
+	menu_wt --msgbox "Tools are still missing, so the build cannot start. Run \"Check this PC\" to see them." 9 70
+	return 1
 }
 
 # Release in the deploy tree, empty when nothing is built.
@@ -161,14 +244,54 @@ menu_ask_install() {
 	MENU_EXTRA=()
 }
 
+# Settings of the board menu: board, kernel type, board options. Changes the
+# caller's variant and opt. Returns 10 to switch board.
+menu_settings() {
+	local items pick o name v choices=() many
+	many="$(board_names | wc -l)"
+	while :; do
+		items=()
+		[ "${many}" -le 1 ] || items+=(board "Board          ${DESCRIPTION}")
+		[ "${#VARIANTS[@]}" = 0 ] || items+=(variant "Kernel type    ${variant:-standard}")
+		for o in "${OPTIONS[@]}"; do
+			name="$(rec_field "${o}" 1)"
+			items+=("opt:${name}" "$(printf '%-14s %s' "${name}" "${opt[${name}]}")")
+		done
+		[ "${#items[@]}" -gt 0 ] || { menu_wt --msgbox "This board has no settings." 8 50; return 0; }
+		pick="$(menu_wt --notags --ok-button "Change" --cancel-button "Back" \
+			--menu "Settings. They apply to the next build and are remembered." 16 78 7 "${items[@]}")" || return 0
+		case "${pick}" in
+			board)
+				return 10
+				;;
+			variant)
+				v="$(menu_pick_variant "${variant}")" || continue
+				[ "${v}" != none ] || v=""
+				variant="${v}"
+				menu_last_set "variant.${BOARD}" "${variant}"
+				;;
+			opt:*)
+				name="${pick#opt:}"
+				for o in "${OPTIONS[@]}"; do
+					[ "$(rec_field "${o}" 1)" = "${name}" ] || continue
+					items=()
+					IFS=',' read -r -a choices <<< "$(rec_field "${o}" 4)"
+					for v in "${choices[@]}"; do items+=("${v}" ""); done
+					v="$(menu_wt --default-item "${opt[${name}]}" --cancel-button "Back" \
+						--menu "${name}: $(rec_field "${o}" 2)" 14 78 5 "${items[@]}")" && opt["${name}"]="${v}"
+				done
+				;;
+		esac
+	done
+}
+
 # Menu of one board. Returns 10 to switch board.
 menu_board() {
-	local board="$1" variant task="build" items o name v part built text many kind
+	local board="$1" variant task="build" items o name part built text kind mode
 	local -A opt=()
-	local env=() choices=()
+	local env=()
 
 	board_load "${board}"
-	many="$(board_names | wc -l)"
 	variant="$(menu_last_get "variant.${board}")"
 	variant_names | grep -qx "${variant:-none}" || variant=""
 	for o in "${OPTIONS[@]}"; do
@@ -185,32 +308,34 @@ menu_board() {
 		kind="standard"
 		[ -z "${variant}" ] || kind="${variant}"
 		built="$(menu_built)"
-		text="Board:  ${DESCRIPTION} (${board})\nBuilt:  ${built:-nothing yet}\nOutput: ${DEPLOY_DIR}"
-
-		items=(
-			build   "1. Build everything              (start here)"
-			install "2. Put the build on a board      (over the network)"
-			doctor  "   Check this PC, install missing tools"
-			verify  "   Check the build"
-			part    "   Rebuild one part only..."
-			config  "   Change kernel options (menuconfig)"
-			clean   "   Delete the build output"
-		)
-		[ "${#VARIANTS[@]}" = 0 ] || items+=(variant "   Setting: kernel type = ${kind}")
+		text="Board:        ${DESCRIPTION} (${board})"
+		[ "${#VARIANTS[@]}" = 0 ] || text+="\nKernel type:  ${kind}"
 		for o in "${OPTIONS[@]}"; do
 			name="$(rec_field "${o}" 1)"
-			items+=("opt:${name}" "   Setting: ${name} = ${opt[${name}]}")
+			text+="\n$(printf '%-13s %s' "${name}:" "${opt[${name}]}")"
 		done
-		[ "${many}" -le 1 ] || items+=(switch "   Switch to another board")
+		text+="\nBuilt:        ${built:-nothing yet}\nOutput:       ${DEPLOY_DIR}"
+
+		items=(
+			build    "1. Build everything              (start here)"
+			install  "2. Put the build on a board      (over the network)"
+			verify   "3. Check the build"
+			part     "4. Rebuild one part only..."
+			config   "5. Change kernel options (menuconfig)"
+			clean    "6. Delete the build output"
+			sep      "   ----------------------------------------------"
+			settings "S. Settings: board, kernel type, options..."
+			doctor   "T. Check this PC, install missing tools"
+		)
 
 		task="$(menu_wt --notags --default-item "${task}" --ok-button "Select" --cancel-button "Exit" \
-			--menu "${text}" 24 78 13 "${items[@]}")" || return 0
+			--menu "${text}" 24 78 9 "${items[@]}")" || return 0
 
 		case "${task}" in
 			build)
+				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-				menu_go "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in:\n  ${DEPLOY_DIR}\n\nThe first run downloads the sources (several GB). Missing tools are listed first, and you are asked before anything is installed on this PC."
-				task=install
+				menu_go bg "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in:\n  ${DEPLOY_DIR}\n\nThe first run downloads the sources (several GB). The output goes to a log; you see the progress here."  && task=install
 				;;
 			install)
 				if [ -z "${built}" ]; then
@@ -219,50 +344,38 @@ menu_board() {
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				menu_go "Copy ${built} to the board. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
+				menu_go bg "Copy ${built} to the board. The build is checked first; the files it replaces are saved on the board in ~/rdk-utils-backup/ with a restore.sh."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"
-				menu_go "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing you see the package list and are asked before they are installed."
+				menu_go term "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing you see the package list and are asked before they are installed."
 				;;
 			verify)
 				menu_command "${board}" verify "" "$(menu_built_variant)" >/dev/null
-				menu_go "Check that the build in ${DEPLOY_DIR} is complete and consistent, without a board."
+				menu_go bg "Check that the build in ${DEPLOY_DIR} is complete and consistent, without a board."
 				;;
 			part)
 				part="$(menu_pick_part)" || continue
 				# shellcheck disable=SC2086
 				set -- ${part}
 				menu_command "${board}" "$1" "${2:-}" "${variant}" "${env[@]}" >/dev/null
-				menu_go "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
+				mode=bg
+				[ "${2:-}" != menuconfig ] || mode=term
+				menu_go "${mode}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
 				;;
 			config)
 				menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
-				menu_go "Open the kernel configuration editor. Later builds keep your changes; \"Rebuild one part > kernel > defconfig\" goes back to the board default."
+				menu_go term "Open the kernel configuration editor. Later builds keep your changes; \"Rebuild one part > kernel > defconfig\" goes back to the board default."
 				;;
 			clean)
 				menu_command "${board}" clean "" "" >/dev/null
-				menu_go "Delete the build output of the ${DESCRIPTION}. The downloaded sources and your kernel configuration are kept."
+				menu_go bg "Delete the build output of the ${DESCRIPTION}. The downloaded sources and your kernel configuration are kept."
 				;;
-			variant)
-				v="$(menu_pick_variant "${variant}")" || continue
-				[ "${v}" != none ] || v=""
-				variant="${v}"
-				menu_last_set "variant.${board}" "${variant}"
+			settings)
+				menu_settings || return 10
 				;;
-			opt:*)
-				name="${task#opt:}"
-				for o in "${OPTIONS[@]}"; do
-					[ "$(rec_field "${o}" 1)" = "${name}" ] || continue
-					items=()
-					IFS=',' read -r -a choices <<< "$(rec_field "${o}" 4)"
-					for v in "${choices[@]}"; do items+=("${v}" ""); done
-					v="$(menu_wt --default-item "${opt[${name}]}" --cancel-button "Back" \
-						--menu "${name}: $(rec_field "${o}" 2)" 14 78 5 "${items[@]}")" && opt["${name}"]="${v}"
-				done
-				;;
-			switch)
-				return 10
+			sep)
+				task=build
 				;;
 		esac
 	done
