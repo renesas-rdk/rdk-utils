@@ -38,7 +38,8 @@ target_deploy() {
 	else
 		kernel_setup
 		rel="$(kernel_release)"
-		banner_line="$(strings "${image}" | grep -m1 '^Linux version ')"
+		# '#<n>': the first "Linux version" string is a prefix without the build number.
+		banner_line="$(strings "${image}" | grep -m1 '^Linux version .* #[0-9]')"
 		config_rt=0; grep -q '^CONFIG_PREEMPT_RT=y' "${kbuild}/.config" && config_rt=1
 		image_rt=0; case "${banner_line}" in *PREEMPT_RT*) image_rt=1 ;; esac
 		if [ -z "${rel}" ]; then
@@ -121,6 +122,8 @@ target_deploy() {
 	if declare -F hook_deploy >/dev/null; then
 		hook_deploy "${dest}" "${rel}" || die "hook_deploy failed"
 	fi
+	# Not group/world-writable on the board, whatever the build host's umask.
+	chmod -R go-w "${dest}" || exit 1
 
 	if [ "${kernel_ok}" = 0 ] && [ -z "$(ls -A "${dest}/boot")" ]; then
 		rm -rf "${dest}"
@@ -143,5 +146,5 @@ EOF
 		echo "  usr/lib/modules/${rel}: $(find "${dest}/usr/lib/modules/${rel}" -name '*.ko' | wc -l) modules"
 	fi
 	echo
-	echo "To the board: rsync -a --exclude ${DEPLOY_MARKER} ${dest}/ root@<board>:/"
+	echo "To the board: ./build.sh ${BOARD} install <user@host> --reboot${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
 }

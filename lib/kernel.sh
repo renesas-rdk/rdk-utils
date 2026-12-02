@@ -213,7 +213,7 @@ target_kernel() {
 			# Without a .config, menuconfig would start from the arch defaults.
 			[ -f "${KERNEL_DIR}/.config" ] || kernel_config_generate
 			kmake menuconfig || exit 1
-			kernel_config_customized && echo "Kernel configuration changed; the following builds keep it."
+			if kernel_config_customized; then echo "Kernel configuration changed; the following builds keep it."; fi
 			;;
 		image)   kernel_config_ensure; kernel_image ;;
 		dtbs)    kernel_config_ensure; kernel_dtbs ;;

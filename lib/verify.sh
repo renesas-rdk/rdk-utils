@@ -82,16 +82,16 @@ verify_module_tree() {
 	fi
 	while IFS= read -r -d '' ko; do
 		magic="$(modinfo -F vermagic "${ko}" 2>/dev/null)"
-		case "${magic}" in "${rel} "*) ;; *) bad=$((bad + 1)); verify_note "${ko#"${root}/${rel}/"}: vermagic '${magic}'"; continue ;; esac
+		case "${magic}" in "${rel} "*) ;; *) bad=$((bad + 1)); [ "${bad}" -gt 10 ] || verify_note "${ko#"${root}/${rel}/"}: vermagic '${magic}'"; continue ;; esac
 		case "${magic}" in
-			*preempt_rt*) [ "${want_rt}" = 1 ] || { bad=$((bad + 1)); verify_note "${ko#"${root}/${rel}/"}: PREEMPT_RT module"; } ;;
-			*) [ "${want_rt}" = 0 ] || { bad=$((bad + 1)); verify_note "${ko#"${root}/${rel}/"}: not a PREEMPT_RT module"; } ;;
+			*preempt_rt*) [ "${want_rt}" = 1 ] || { bad=$((bad + 1)); [ "${bad}" -gt 10 ] || verify_note "${ko#"${root}/${rel}/"}: PREEMPT_RT module"; } ;;
+			*) [ "${want_rt}" = 0 ] || { bad=$((bad + 1)); [ "${bad}" -gt 10 ] || verify_note "${ko#"${root}/${rel}/"}: not a PREEMPT_RT module"; } ;;
 		esac
 	done < <(find "${root}/${rel}" -name '*.ko' -print0)
 	if [ "${bad}" = 0 ]; then
 		verify_ok "every module's vermagic is ${rel}"
 	else
-		verify_fail "${bad} module(s) not built for this kernel"
+		verify_fail "${bad} module(s) not built for this kernel$([ "${bad}" -le 10 ] || echo ' (first 10 listed)')"
 	fi
 }
 
