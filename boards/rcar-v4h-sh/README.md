@@ -20,12 +20,23 @@ IPL for the R-Car V4H Sparrow Hawk. The kernel configuration is
 | `bl31` | TF-A BL31, loaded by every FIT configuration | yes |
 | `initramfs` | static busybox with the PCIe driver and firmware, for a rootfs that is not on eMMC or SD | yes |
 | `fitimage` | `fitImage`: kernel, base DTB, overlays, BL31, initramfs, boot script | yes |
-| `uboot` | U-Boot `flash.bin` (needs `libgnutls28-dev` on the host) | no |
+| `uboot` | U-Boot `flash.bin` | no |
 | `ipl` | package that writes `flash.bin` to the QSPI flash ([ipl/burning](ipl/burning)) | no |
+
+`all` builds the first three, runs `deploy`, and only then builds `uboot` and
+`ipl`. A failure in those two leaves the deploy tree ready to install.
+
+`uboot` checks out the pinned U-Boot and applies the patches. It builds again
+only when the source, the patches or the configuration changed.
+`uboot clean` forces a build and keeps the source.
+
+`uboot` and `ipl` only build files. Nothing in this repository writes the
+board's flash.
 
 U-Boot loads `/boot/fitImage` and runs the script inside it,
 [boot/boot.cmd](boot/boot.cmd). The script probes the cameras and the display
-and picks the FIT configuration, for example `default#fan-argon40#uio`.
+and picks the FIT configuration, for example `default#fan-argon40#uio`. If
+that configuration does not boot, the script boots without overlays.
 
 Before that, U-Boot imports `/boot/uEnv.txt`. Set these variables there:
 
@@ -38,18 +49,30 @@ Before that, U-Boot imports `/boot/uEnv.txt`. Set these variables there:
 
 [boot/uEnv.txt](boot/uEnv.txt) is a template with its settings commented out.
 
-`uboot` checks out the pinned U-Boot and applies the patches. If you change the
-U-Boot tree in the workspace afterwards, `uboot` builds it as it is and says
-so. `uboot fetch` goes back to the pinned, patched tree.
-
-`uboot` and `ipl` only build files. Nothing in this repository writes the
-board's flash.
+The U-Boot of this repository boots from eMMC or SD (`bootcmd` is
+`run autoconf_mmc`). Its environment also has `autoconf_nvme` and
+`autoconf_usb`, which load `/boot/fitImage` from the first partition of an
+NVMe or USB disk. The fitImage then boots through the initramfs, which loads
+the PCIe driver and mounts the rootfs. `root=` in `bootargs` can be
+`/dev/<device>`, `UUID=<uuid>` or `LABEL=<label>`.
 
 ## Out-of-tree modules
 
 The board builds `cmem` (cmemdrv), `qos` and `gles`. `gles` is the PowerVR
 `pvrsrvkm` module with its GPU firmware. [modules/](modules) pins their
 sources and [patches/](patches) holds their patches.
+
+## Changing the sources
+
+The build uses what you change in `workspace/rcar-v4h-sh/` and says so. The
+[main page](../../README.md#changing-the-sources) has the rules. For this
+board:
+
+- A changed U-Boot tree is built as it is. `uboot fetch` goes back to the
+  pinned, patched tree. `uboot` works only in a clone it made itself and
+  refuses any other directory at `UBOOT_SRC_DIR`.
+- `gles` comes from a tarball. The build uses your changes to it but cannot
+  tell that there are any.
 
 ## Deploy tree
 
@@ -74,13 +97,20 @@ deploy-info.txt
 SSHPASS=<password> ./build.sh rcar-v4h-sh install <user>@<board-ip> --reboot
 ```
 
-`verify` checks that the fitImage carries the kernel just built, that every
-overlay applies, and that the modules and the firmware match.
+`verify` checks that the fitImage carries the kernel and the device trees
+just built, that every overlay applies, and that the modules and the firmware
+match. It also checks the IPL package if that is built.
 
-`install` replaces `/boot/fitImage`. It never replaces `/boot/uEnv.txt`,
-because `INSTALL_EXCLUDE` in `board.conf` names it, so the board keeps its own
-settings. Copy the template to the board by hand once.
+`install` replaces `/boot/fitImage`, the device trees next to it and
+`/usr/lib/modules/<release>`. It never copies `/boot/uEnv.txt`, because
+`INSTALL_EXCLUDE` in `board.conf` names it, so the board keeps its own
+settings. Copy the template to the board by hand once. The IPL package is not
+part of the deploy tree.
+
+The preempt-rt build has its own module tree, `6.18.54-rcarv4h-sh-rt`, next
+to the standard one. `/boot/fitImage` is one file, so the board boots the
+kernel that was installed last.
 
 `install` saves everything it replaces in
 `~/rdk-utils-backup/rcar-v4h-sh-<time>/` on the board. To go back, run
-`sudo sh restore.sh` there and reboot.
+`sudo sh restore.sh` there and reboot. The backups stay until you remove them.

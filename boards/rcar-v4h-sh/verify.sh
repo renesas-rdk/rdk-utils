@@ -34,6 +34,15 @@ rcar_verify_fit() {
 	else
 		verify_fail "cannot extract the kernel from boot/fitImage"
 	fi
+	# deploy copies the device trees next to the fitImage. They show whether the
+	# FIT has the device tree of the current kernel build.
+	idx="$(sed -n 's/^ Image \([0-9]*\) (fdt-1)$/\1/p' <<<"${listing}")"
+	if [ -n "${idx}" ] && dumpimage -T flat_dt -p "${idx}" -o "${tmp}/dtb" "${fit}" >/dev/null 2>&1 &&
+		cmp -s "${tmp}/dtb" "${dest}/boot/${FIT_BOARD_DTB}.dtb"; then
+		verify_ok "fitImage device tree is boot/${FIT_BOARD_DTB}.dtb"
+	else
+		verify_fail "fitImage device tree differs from boot/${FIT_BOARD_DTB}.dtb (run: ./build.sh ${BOARD} fitimage, then deploy)"
+	fi
 	idx="$(sed -n 's/^ Image \([0-9]*\) (ramdisk-1)$/\1/p' <<<"${listing}")"
 	if [ -n "${idx}" ] && dumpimage -T flat_dt -p "${idx}" -o "${tmp}/initramfs" "${fit}" >/dev/null 2>&1; then
 		rcar_verify_initramfs "${tmp}/initramfs" "${rel}" "${tmp}"
@@ -64,7 +73,8 @@ rcar_verify_initramfs() {
 
 # A .dtbo that no longer applies only shows when the board boots with it.
 rcar_verify_overlays() {
-	local dest="$1" base="$1/boot/${FIT_BOARD_DTB}.dtb" tmp o err n=0
+	local dest="$1" base="$1/boot/${FIT_BOARD_DTB}.dtb" tmp o err n=0 f stale=""
+	local src="${KERNEL_DIR}/arch/arm64/boot/dts/renesas"
 
 	verify_section "Device tree overlays"
 	if [ ! -f "${base}" ]; then
@@ -83,6 +93,15 @@ rcar_verify_overlays() {
 		fi
 	done
 	rm -f "${tmp}"
+	# A device tree rebuilt after the fitImage is not in the fitImage.
+	for f in "${base}" "${dest}/boot/${FIT_BOARD_DTB}"-*.dtbo; do
+		[ -f "${src}/$(basename "${f}")" ] || continue
+		cmp -s "${f}" "${src}/$(basename "${f}")" || stale+=" $(basename "${f}")"
+	done
+	if [ -d "${src}" ]; then
+		[ -z "${stale}" ] && verify_ok "device trees are the ones of the kernel build" ||
+			verify_fail "older than the kernel build:${stale} (run: ./build.sh ${BOARD} fitimage, then deploy)"
+	fi
 	[ "${n}" = "${#FIT_OVERLAY_IMAGES[@]}" ] || verify_fail "${n} overlays in boot/, FIT_OVERLAY_IMAGES has ${#FIT_OVERLAY_IMAGES[@]}"
 }
 
@@ -180,5 +199,6 @@ hook_verify() {
 		rcar_verify_rootfs_files "${dest}" "${rel}"
 	fi
 	rcar_verify_overlays "${dest}"
-	rcar_verify_ipl
+	# install does not copy the IPL package, so its state does not hold an install back.
+	[ "${VERIFY_FOR_INSTALL:-0}" = 1 ] || rcar_verify_ipl
 }

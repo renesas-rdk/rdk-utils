@@ -28,7 +28,13 @@ fit_ensure_initramfs() {
 		return 0
 	fi
 	INITRAMFS_CPIO="${INITRAMFS_OUTPUT_DIR}/${INITRAMFS_NAME}"
-	if [ -f "${INITRAMFS_CPIO}" ]; then
+	# The initramfs carries a module of this kernel build and the init script.
+	if [ ! -f "${INITRAMFS_CPIO}" ]; then
+		:
+	elif [ "${KERNEL_DIR}/${INITRAMFS_PCIE_MODULE}" -nt "${INITRAMFS_CPIO}" ] ||
+		[ "${BOARD_DIR}/boot/initramfs/init" -nt "${INITRAMFS_CPIO}" ]; then
+		echo "initramfs: older than the kernel's PCIe module or the init script, building it again"
+	else
 		echo "initramfs: reusing ${INITRAMFS_CPIO}"
 		return 0
 	fi

@@ -9,6 +9,13 @@ setenv imx708_read_id '
     setexpr chip_id ${id_high} * 0x100
     setexpr chip_id ${chip_id} + ${id_low}
 '
+# Start from nothing detected. A value saved in the U-Boot environment by an
+# earlier boot must not select an overlay now.
+setenv j1_conf ''
+setenv j2_conf ''
+setenv j4_conf ''
+setenv chip_id ''
+setenv config_version ''
 echo ''
 echo --- Check J1 ---;
 i2c dev 1
@@ -28,6 +35,7 @@ if i2c probe 0x1a; then
 fi
 
 echo --- Check J2 ---;
+setenv chip_id ''
 i2c dev 2
 if i2c probe 0x10; then
     echo  IMX219 is detected;
@@ -110,3 +118,6 @@ echo --- Booting ---;
 setenv conf "${initramfs_conf}${j1_conf}${j2_conf}${j4_conf}${fan_conf}${uio_conf}${conf_append}"
 echo bootcmd: bootm ${loadaddr}${conf}
 bootm ${loadaddr}${conf}
+# bootm only returns when it failed, for example on an overlay that does not apply.
+echo Booting ${conf} failed. Booting without overlays: bootm ${loadaddr}${initramfs_conf}
+bootm ${loadaddr}${initramfs_conf}

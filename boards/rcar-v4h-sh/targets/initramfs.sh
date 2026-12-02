@@ -6,13 +6,26 @@
 
 INITRAMFS_BUSYBOX_DIR="${INITRAMFS_SRC_DIR}/busybox"
 INITRAMFS_STAGE_DIR="${INITRAMFS_SRC_DIR}/rootfs"
-# CONFIG_PCIE_DW_HOST is built in, so this is the only module needed.
-INITRAMFS_PCIE_MODULE=drivers/pci/controller/dwc/pcie-rcar-gen4.ko
+# Holds BUSYBOX_SHA256 of the tarball a checked busybox was built from.
+INITRAMFS_BUSYBOX_STAMP="${INITRAMFS_BUSYBOX_DIR}/.rdk-built"
+
+# Prints what is wrong with the busybox binary and fails, or prints nothing.
+# A host binary would only fail as /init on the board.
+initramfs_busybox_check() {
+	local desc
+	desc="$(file -b "$1")"
+	grep -q "statically linked" <<<"${desc}" || { echo "is not statically linked; install libc6-dev-arm64-cross"; return 1; }
+	grep -q "ARM aarch64" <<<"${desc}" || { echo "was not built for arm64 (${desc}); CROSS_COMPILE=${CROSS_COMPILE}"; return 1; }
+}
 
 initramfs_busybox() {
-	local tarball desc bb="${INITRAMFS_BUSYBOX_DIR}"
+	local tarball why bb="${INITRAMFS_BUSYBOX_DIR}"
 
-	if [ -x "${bb}/busybox" ]; then
+	command -v file >/dev/null 2>&1 || die "'file' not found: sudo apt install file"
+	# The stamp is written after the checks, so a binary that failed them, or one
+	# of another BUSYBOX_SHA256, is built again.
+	if [ -x "${bb}/busybox" ] && [ "$(cat "${INITRAMFS_BUSYBOX_STAMP}" 2>/dev/null)" = "${BUSYBOX_SHA256}" ] &&
+		initramfs_busybox_check "${bb}/busybox" >/dev/null; then
 		echo "busybox: already built"
 		return 0
 	fi
@@ -32,12 +45,8 @@ initramfs_busybox() {
 	grep -q '^CONFIG_STATIC=y' "${bb}/.config" || die "could not enable CONFIG_STATIC in the busybox config"
 	make -C "${bb}" -j"$(jobs_count)" || die "busybox build failed"
 
-	desc="$(file -b "${bb}/busybox")"
-	grep -q "statically linked" <<<"${desc}" ||
-		die "${bb}/busybox is not statically linked; install libc6-dev-arm64-cross"
-	# A host binary would pass the check above and only fail as /init on the board.
-	grep -q "ARM aarch64" <<<"${desc}" ||
-		die "${bb}/busybox was not built for arm64 (${desc}); CROSS_COMPILE=${CROSS_COMPILE}"
+	why="$(initramfs_busybox_check "${bb}/busybox")" || die "${bb}/busybox ${why}"
+	echo "${BUSYBOX_SHA256}" > "${INITRAMFS_BUSYBOX_STAMP}"
 }
 
 initramfs_stage() {

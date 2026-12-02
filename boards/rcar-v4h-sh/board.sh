@@ -49,6 +49,9 @@ INITRAMFS_OUTPUT_DIR="$(abspath "${INITRAMFS_OUTPUT_DIR:-${INITRAMFS_SRC_DIR}}")
 FIT_OUTPUT_DIR="$(abspath "${FIT_OUTPUT_DIR:-${WORKSPACE_DIR}/fitimage}")"
 IPL_OUTPUT_DIR="$(abspath "${IPL_OUTPUT_DIR:-${WORKSPACE_DIR}/ipl-burning}")"
 INITRAMFS_NAME=uInitramfs.cpio.gz
+# The module the initramfs carries, in the kernel tree. CONFIG_PCIE_DW_HOST is
+# built in, so this is the only one needed.
+INITRAMFS_PCIE_MODULE=drivers/pci/controller/dwc/pcie-rcar-gen4.ko
 
 require_kernel_tree() {
 	kernel_tree_valid || die "no kernel tree at ${KERNEL_DIR}. Build it first: ./build.sh ${BOARD} kernel"
