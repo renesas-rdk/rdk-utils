@@ -14,8 +14,8 @@ a tree in the board's rootfs layout, ready to copy onto the board.
 
 Ubuntu 24.04 host (or container), about 30GB free per board.
 
+```bash
 ./build.sh doctor <board>       # lists missing tools, then asks before installing them
-./build.sh doctor <board>       # lists missing tools and the apt install line
 ./build.sh <board>              # everything: kernel, modules, boot chain, deploy
 ./build.sh <board> verify       # check the deploy tree
 ./build.sh <board> install <user>@<board-ip> --reboot     # copy it to the board
@@ -41,8 +41,10 @@ the running kernel release. `--dry-run` lists what would be copied. Files a
 board must never get this way (e.g. the RZ/V2H IPL) are excluded by the board;
 the board pages say what to look out for.
 
-`build.sh` runs from any directory and never prompts unless run with no
-arguments on a terminal (then it opens a menu).
+`build.sh` runs from any directory. Without a terminal (scripts, CI) it never
+prompts. On a terminal it opens a menu when run without arguments, and
+`doctor` (also run by `all`) asks before installing missing host packages
+(`-y`: without asking).
 
 ## Commands
 
