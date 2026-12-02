@@ -78,8 +78,12 @@ Host requirements:
 - an AArch64 cross toolchain, for example the Arm GNU Toolchain `aarch64-none-linux-gnu-` or
   Ubuntu `gcc-aarch64-linux-gnu`.
 
+`./build.sh rzv2h-rdk ipl` runs the script with `IPL_BOARDS`, `IPL_FEATURES` /
+`IPL_FEATURES_FILE`, and `WORK_DIR`/`OUT_DIR` in `workspace/rzv2h-rdk/`. On its
+own:
+
 ```sh
-cd local-build-scripts/ipl_build
+cd boards/rzv2h-rdk/ipl
 export CROSS_COMPILE=aarch64-linux-gnu-
 
 ./build_ipl.sh                                                # ver101 (default), machine-features.conf
