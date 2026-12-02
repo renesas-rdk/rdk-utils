@@ -26,6 +26,8 @@ build_ipl.sh            builds everything below in one go
 | TF-A | https://github.com/renesas-rz/rzg_trusted-firmware-a.git | `3c83dd6f498574d7e8d029c4b1545f36c6d6e083` |
 | U-Boot | https://github.com/renesas-rz/renesas-u-boot-cip.git | `8e0b7870026f1c7debdc503435fa51bfa3ae7006` |
 
+Both are pinned in `../board.conf` (`TFA_URL`, `TFA_REV`, `UBOOT_URL`, `UBOOT_REV`).
+
 ## Options
 
 The options and the modes below follow the RZ/V2H Multi-OS Package Quick Start Guide
@@ -130,7 +132,8 @@ commits) counts as a local change:
 Optional environment variables:
 - `WORK_DIR` and `OUT_DIR` set the source and output directories.
 - `JOBS` sets the number of parallel make jobs.
-- `TFA_GIT` and `UBOOT_GIT` point to a local git mirror instead of GitHub.
+- `TFA_URL` and `UBOOT_URL` point to a local git mirror instead of GitHub; `TFA_REV` and
+  `UBOOT_REV` build another commit. The defaults are in `../board.conf`.
 - `GIT_SHALLOW=0` clones TF-A and U-Boot with their full history; by default (`1`) only the
   pinned commits are fetched.
 

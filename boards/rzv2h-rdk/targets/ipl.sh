@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # IPL (BL2 + FIP with BL31/U-Boot) for the boards in IPL_BOARDS, built by
-# ipl/build_ipl.sh (TF-A/U-Boot revisions are pinned there, patches in patches/).
+# ipl/build_ipl.sh. TF-A and U-Boot are pinned in board.conf, patches in patches/.
 #   IPL_WORK_DIR       sources (default: workspace/rzv2h-rdk/ipl-work)
 #   IPL_OUT_DIR        output (default: workspace/rzv2h-rdk/ipl-out)
 #   IPL_FEATURES_FILE  multi-OS options file (default: ipl/machine-features.conf)
@@ -30,6 +30,7 @@ target_ipl() {
 	esac
 	# shellcheck disable=SC2086
 	WORK_DIR="${IPL_WORK_DIR}" OUT_DIR="${IPL_OUT_DIR}" \
+		TFA_URL="${TFA_URL}" TFA_REV="${TFA_REV}" UBOOT_URL="${UBOOT_URL}" UBOOT_REV="${UBOOT_REV}" \
 		"${BOARD_DIR}/ipl/build_ipl.sh" "${opts[@]}" ${IPL_BOARDS}
 }
 

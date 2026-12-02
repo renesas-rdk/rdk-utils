@@ -41,8 +41,10 @@
 #   CROSS_COMPILE  AArch64 cross compiler prefix (default: aarch64-linux-gnu-)
 #   WORK_DIR       where sources are cloned and built (default: work/ next to this script)
 #   OUT_DIR        where the IPL files are written (default: out/ next to this script)
-#   TFA_GIT        TF-A git URL or local mirror
-#   UBOOT_GIT      U-Boot git URL or local mirror
+#   TFA_URL        TF-A git URL or local mirror   (default: ../board.conf)
+#   TFA_REV        TF-A commit                    (default: ../board.conf)
+#   UBOOT_URL      U-Boot git URL or local mirror (default: ../board.conf)
+#   UBOOT_REV      U-Boot commit                  (default: ../board.conf)
 #   GIT_SHALLOW    1 (default): fetch only the pinned commits; 0: full history
 #   JOBS           parallel make jobs (default: nproc)
 #
@@ -61,10 +63,12 @@ OUT_DIR=$(realpath -m "${OUT_DIR:-${SCRIPT_DIR}/out}")
 JOBS=${JOBS:-$(nproc)}
 GIT_SHALLOW=${GIT_SHALLOW:-1}
 
-TFA_GIT=${TFA_GIT:-https://github.com/renesas-rz/rzg_trusted-firmware-a.git}
-TFA_REV=3c83dd6f498574d7e8d029c4b1545f36c6d6e083
-UBOOT_GIT=${UBOOT_GIT:-https://github.com/renesas-rz/renesas-u-boot-cip.git}
-UBOOT_REV=8e0b7870026f1c7debdc503435fa51bfa3ae7006
+# The sources are pinned in ../board.conf; the environment wins.
+conf() { (. "${SCRIPT_DIR}/../board.conf" && printf '%s' "${!1}"); }
+TFA_URL=${TFA_URL:-$(conf TFA_URL)}
+TFA_REV=${TFA_REV:-$(conf TFA_REV)}
+UBOOT_URL=${UBOOT_URL:-$(conf UBOOT_URL)}
+UBOOT_REV=${UBOOT_REV:-$(conf UBOOT_REV)}
 
 # BL2 load address and S-record base addresses
 BL2_BASE_ADDR=0x08103000
@@ -348,10 +352,10 @@ build_board() {
 	echo "  TF-A options: ${tfa_opts:-none}"
 
 	log "[${machine}] U-Boot: $(src_step "${UBOOT_REV}")"
-	prepare_tree u-boot "${UBOOT_GIT}" "${UBOOT_REV}" "${uboot}"
+	prepare_tree u-boot "${UBOOT_URL}" "${UBOOT_REV}" "${uboot}"
 
 	log "[${machine}] TF-A: $(src_step "${TFA_REV}")"
-	prepare_tree trusted-firmware-a "${TFA_GIT}" "${TFA_REV}" "${tfa}"
+	prepare_tree trusted-firmware-a "${TFA_URL}" "${TFA_REV}" "${tfa}"
 
 	# Only now that the sources are ready: replace the previous output
 	rm -rf "${out}" && mkdir -p "${out}"
