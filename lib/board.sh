@@ -75,6 +75,10 @@ board_load() {
 	for o in "${OPTIONS[@]}"; do
 		v="$(rec_field "${o}" 1)"
 		[ -z "${env_saved[${v}]+x}" ] || printf -v "${v}" '%s' "${env_saved[${v}]}"
+		case ",$(rec_field "${o}" 4)," in
+			,, | *",${!v},"*) ;;
+			*) die "${v}='${!v}' is not a choice of board ${name}. Choices: $(rec_field "${o}" 4 | sed 's/,/, /g')" ;;
+		esac
 	done
 
 	[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=("${ALL_TARGETS[@]}")

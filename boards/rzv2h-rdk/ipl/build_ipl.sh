@@ -36,7 +36,7 @@ PATCH_DIR=$(cd "${SCRIPT_DIR}/../patches" && pwd)
 CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 JOBS=${JOBS:-$(nproc)}
 for v in WORK_DIR OUT_DIR TFA_URL TFA_REV UBOOT_URL UBOOT_REV; do
-	[ -n "${!v:-}" ] || { echo "ERROR: ${v} is not set. Run './build.sh rzv2h-rdk ipl'" >&2; exit 1; }
+	[ -n "${!v:-}" ] || { echo "Error: ${v} is not set. Run './build.sh rzv2h-rdk ipl'" >&2; exit 1; }
 done
 
 # BL2 load address and S-record base addresses
@@ -51,7 +51,7 @@ FLASH_WRITER=${SCRIPT_DIR}/flash-writer/Flash_Writer_SCIF_RZV2H_DEV_INTERNAL_MEM
 # Kernel patch needed with RZ_CA55_CPU_CLOCKUP (CA55 OPPs for 1.8GHz)
 CLOCKUP_KERNEL_PATCH=${PATCH_DIR}/kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch
 
-die() { echo "ERROR: $*" >&2; exit 1; }
+die() { echo "Error: $*" >&2; exit 1; }
 log() { echo; echo "==> $*"; }
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
 
@@ -90,7 +90,7 @@ check_features() {
 		die "RZ_CA55_CPU_CLOCKUP: kernel patch ${CLOCKUP_KERNEL_PATCH} not found"
 	fi
 	if has_feature RZ_CA55_CPU_CLOCKUP && ! has_feature RZ_CM33_FIRMWARE_LOAD; then
-		echo "WARNING: RZ_CA55_CPU_CLOCKUP is normally used with RZ_CM33_FIRMWARE_LOAD" >&2
+		echo "Warning: RZ_CA55_CPU_CLOCKUP is normally used with RZ_CM33_FIRMWARE_LOAD" >&2
 	fi
 	# CM33 cold boot and CM33 firmware load work from xSPI only
 	if has_feature RZ_CM33_COLDBOOT || has_feature RZ_CM33_FIRMWARE_LOAD; then
@@ -160,7 +160,7 @@ check_local_changes() {
 	changes=$(local_changes "${dir}")
 	[ -n "${changes}" ] || return 0
 	if [ "${FORCE}" = 1 ]; then
-		echo "WARNING: ${dir}: discarding local changes" >&2
+		echo "Warning: ${dir}: discarding local changes" >&2
 		return 0
 	fi
 	die "${dir} has changes that a new checkout would delete. Save them, then discard them with: ${HINT_FORCE}"

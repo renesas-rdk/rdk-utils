@@ -37,6 +37,9 @@ while [ $# -gt 0 ]; do
 	shift
 done
 set -- "${args[@]}"
+case "${JOBS:-1}" in
+	""|0*|*[!0-9]*) die "the number of jobs must be a number above 0, not '${JOBS}'" ;;
+esac
 
 # The menu opens only on request, or without arguments on a terminal, so a
 # build started from a script or CI never waits for input.
@@ -50,9 +53,11 @@ case "${1:-}" in
 		exit 2
 		;;
 	list)
+		[ $# = 1 ] || die "list takes no argument"
 		cmd_list
 		;;
 	doctor)
+		[ $# -le 2 ] || die "doctor takes one board at most"
 		doctor_ensure "${2:-}"
 		;;
 	help)
@@ -72,6 +77,8 @@ case "${1:-}" in
 			exit 0
 		fi
 		shift 2 || shift
+		# A wrong target is reported as such, not as a busy workspace.
+		board_has_target "${target}" || run_target "${target}"
 		# Two builds in one workspace corrupt each other's object files.
 		case "${target}" in
 			verify | install) ;;

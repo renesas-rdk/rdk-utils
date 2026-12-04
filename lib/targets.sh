@@ -7,7 +7,7 @@ run_target() {
 	local t="$1" sub="${2:-all}" file fn
 	shift; shift || true
 
-	board_has_target "${t}" || die "board ${BOARD} has no target '${t}'. Targets: $(target_names | tr '\n' ' ')"
+	board_has_target "${t}" || die "board ${BOARD} has no target '${t}'. Targets: $(target_names | tr "\n" " ")install"
 	# The editor of the menu draws on this screen next.
 	[ "${RDK_MENUCONFIG:-}" = edit ] ||
 		log "${BOARD}: ${t} ${sub}${KERNEL_VARIANT:+ (variant ${KERNEL_VARIANT})}"
@@ -28,7 +28,7 @@ run_target() {
 		deploy)  ( target_deploy_or_clean "${sub}" ) ;;
 		boot)    target_boot "${sub}" ;;
 		all)     target_all "${sub}" ;;
-		clean)   target_clean ;;
+		clean)   target_clean "${sub}" ;;
 		verify)  ( target_verify "${sub}" ) ;;
 		install) ( target_install "${sub}" "$@" ) ;;
 		*)       die "target '${t}' is listed in board.conf but ${file} does not exist" ;;
@@ -92,6 +92,7 @@ target_all() {
 # kernel's .config and the downloaded sources.
 target_clean() {
 	local i rc=0 t
+	[ "${1:-all}" = all ] || die "clean takes no sub-command. It cleans every target. For one target: ./build.sh ${BOARD} <target> clean"
 	for ((i = ${#ALL_TARGETS[@]} - 1; i >= 0; i--)); do
 		run_target "${ALL_TARGETS[i]}" clean || rc=1
 	done
