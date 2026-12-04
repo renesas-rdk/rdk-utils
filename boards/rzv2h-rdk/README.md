@@ -124,6 +124,6 @@ so the board boots the kernel that was installed last.
 example on an SSD, the new kernel does not boot, and the check after
 `--reboot` reports that the board runs another build.
 
-`install` saves everything it replaces in
-`~/rdk-utils-backup/rzv2h-rdk-<time>/` on the board. To go back, run
-`sudo sh restore.sh` there and reboot. The backups stay until you remove them.
+`install` saves everything it replaces in `workspace/rzv2h-rdk/backup/<time>/`
+on the PC. To go back, run `./build.sh rzv2h-rdk install <user>@<board-ip>
+--restore --reboot`. The backups stay until you remove them.

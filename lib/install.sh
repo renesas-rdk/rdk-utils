@@ -4,18 +4,22 @@
 #
 #   ./build.sh <board> install <user@host> [--reboot] [--password <pw>]
 #              [--port <n>] [--wait <seconds>] [--dry-run] [--check]
+#   ./build.sh <board> install <user@host> --restore [<backup>] [--reboot] ...
 #
 # verify must pass first. Paths that match INSTALL_EXCLUDE are not copied.
-# On the board, install saves every file it replaces, and the whole
-# /usr/lib/modules/<release> if it exists, in
-# ~/rdk-utils-backup/<board>-<time>/ next to a restore.sh. It then replaces
-# that module tree as a whole, so no module of an earlier build stays. The password comes
-# from SSHPASS or --password and is never stored. Without a password install
-# uses ssh keys and passwordless sudo.
+# Before install changes the board, it saves every file it replaces, and the
+# whole /usr/lib/modules/<release> if it exists, on this PC in
+# WORKSPACE_DIR/backup/<time>/. It then replaces that module tree as a whole,
+# so no module of an earlier build stays. --restore copies a backup back,
+# the newest one by default. The password comes from SSHPASS or --password
+# and is never stored. Without a password install uses ssh keys and
+# passwordless sudo.
 
 install_usage() {
-	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run] [--check]"
+	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run] [--check] [--restore [<backup>]]"
 }
+
+install_backup_root() { echo "${WORKSPACE_DIR}/backup"; }
 
 # Print the paths from stdin that match no INSTALL_EXCLUDE glob. The paths
 # that match one go to <file>.
@@ -62,16 +66,18 @@ install_access() {
 		die "logged in to ${INSTALL_HOST}, but sudo failed: wrong password, or no passwordless sudo for a key login"
 }
 
-# The script that runs as root on the board. It backs up, extracts, runs
-# depmod and checks. Its arguments are <work dir> <backup dir>. The work dir
-# holds payload.tar, files.txt with paths relative to /, modules.txt with the
+# The script that runs as root on the board. 'backup' packs what the install
+# will replace in <work dir>/backup, and 'apply' extracts, runs depmod and
+# checks. Its arguments are <backup|apply> <work dir>. The work dir holds
+# payload.tar, files.txt with paths relative to /, modules.txt with the
 # releases, and sha256.txt with absolute paths.
 install_remote_script() {
 	cat <<'EOF'
 set -eu
-W="$1" B="$2"
-mkdir -p "$B"
+M="$1" W="$2" B="$2/backup"
 cd /
+if [ "$M" = backup ]; then
+mkdir -p "$B"
 : > "$B/old-files.txt"
 : > "$B/new-files.txt"
 # Module trees are saved or removed as a whole, below.
@@ -83,9 +89,10 @@ while IFS= read -r r; do
 	[ ! -d "/usr/lib/modules/$r" ] || echo "usr/lib/modules/$r" >> "$B/old-files.txt"
 done < "$W/modules.txt"
 cp "$W/modules.txt" "$B/modules.txt"
-[ -s "$B/old-files.txt" ] && tar -czf "$B/files.tar.gz" -C / -T "$B/old-files.txt"
+[ ! -s "$B/old-files.txt" ] || tar -czf "$B/files.tar.gz" -C / -T "$B/old-files.txt"
 cat > "$B/restore.sh" <<'RESTORE'
-# To undo the install, run sudo sh restore.sh and reboot.
+# Runs as root on the board, from a copy of this directory. Use
+# './build.sh <board> install <user@host> --restore' to run it.
 set -eu
 B="$(cd "$(dirname "$0")" && pwd)"
 cd /
@@ -93,9 +100,12 @@ while IFS= read -r f; do rm -f "/$f"; done < "$B/new-files.txt"
 while IFS= read -r r; do rm -rf "/usr/lib/modules/$r"; done < "$B/modules.txt"
 [ ! -f "$B/files.tar.gz" ] || tar -xzpf "$B/files.tar.gz" -C / --keep-directory-symlink
 sync
-echo "restored from $B"
+echo "restored $(wc -l < "$B/old-files.txt") saved paths, removed $(wc -l < "$B/new-files.txt") new files"
 RESTORE
-echo "backup: $B ($(wc -l < "$B/old-files.txt") saved, $(wc -l < "$B/new-files.txt") new)"
+( cd "$B" && sha256sum -- * > "$W/backup.sha256" && mv "$W/backup.sha256" sha256.txt )
+echo "backup: $(wc -l < "$B/old-files.txt") paths saved, $(wc -l < "$B/new-files.txt") new"
+exit 0
+fi
 # A module that the new build no longer has would still load.
 while IFS= read -r r; do [ -z "$r" ] || rm -rf "/usr/lib/modules/$r"; done < "$W/modules.txt"
 tar -xf "$W/payload.tar" -C / --no-overwrite-dir --keep-directory-symlink
@@ -103,9 +113,40 @@ while IFS= read -r r; do depmod "$r"; done < "$W/modules.txt"
 sync
 sha256sum -c --quiet "$W/sha256.txt"
 echo "installed and checked $(wc -l < "$W/files.txt") files"
-D="$(dirname "$B")"
-echo "backups on the board: $(ls "$D" | wc -l) in $D, $(du -sh "$D" | cut -f1). Remove old ones with: sudo rm -rf $D/<name>"
 EOF
+}
+
+# Reboot the board and wait until it is back. <hint> ends the error message.
+install_reboot() {
+	local bootid
+	log "Rebooting ${INSTALL_HOST}"
+	bootid="$(install_boot_id)"
+	install_root 'nohup sh -c "sleep 2; reboot" >/dev/null 2>&1 &' >/dev/null
+	install_wait_ssh "${bootid}" || die "${INSTALL_HOST} did not come back within ${INSTALL_WAIT}s. $1"
+}
+
+# Copy the backup <name>, or the newest one, back onto the board.
+install_restore() {
+	local name="$1" reboot="$2" root dir work
+	root="$(install_backup_root)"
+	[ -n "${name}" ] || name="$(ls -1 "${root}" 2>/dev/null | sort | tail -n 1)"
+	[ -n "${name}" ] || die "no backup in ${root}"
+	dir="${root}/$(basename "${name}")"
+	[ -f "${dir}/restore.sh" ] || die "no backup ${dir}. There are: $(ls -1 "${root}" 2>/dev/null | tr '\n' ' ')"
+	( cd "${dir}" && sha256sum -c --quiet sha256.txt ) || die "the backup ${dir} is damaged"
+	log "Restoring ${dir} on ${INSTALL_HOST}"
+	sed 's/^/  /' "${dir}/info.txt"
+	work="${INSTALL_HOME}/.rdk-restore-$(date +%Y%m%d-%H%M%S)"
+	tar -cf - -C "${dir}" . |
+		install_ssh "mkdir -p '${work}' && tar -xf - -C '${work}'" || die "upload to ${INSTALL_HOST} failed"
+	install_root "sh '${work}/restore.sh'" || die "restore on ${INSTALL_HOST} failed. Work files left in ${work}"
+	install_ssh "rm -rf '${work}'" </dev/null
+	if [ "${reboot}" = 0 ]; then
+		echo "Restored; ${INSTALL_HOST} runs the old kernel after a reboot."
+		return 0
+	fi
+	install_reboot "The backup is still in ${dir}"
+	echo "Board runs $(install_ssh 'uname -r' </dev/null)"
 }
 
 install_boot_id() { install_ssh 'cat /proc/sys/kernel/random/boot_id' </dev/null 2>/dev/null; }
@@ -167,7 +208,7 @@ install_check_board() {
 }
 
 target_install() {
-	local host="${1:-}" reboot=0 dry=0 check=0 rel stamp work backup tmp home bootid
+	local host="${1:-}" reboot=0 dry=0 check=0 restore=0 name="" rel stamp work backup tmp running n
 	INSTALL_PORT=22 INSTALL_WAIT=360
 
 	case "${host}" in ""|all|-*) install_usage ;; esac
@@ -177,6 +218,8 @@ target_install() {
 			--reboot)     reboot=1 ;;
 			--dry-run)    dry=1 ;;
 			--check)      check=1 ;;
+			--restore)    restore=1
+			              case "${2:-}" in ""|--*) ;; *) name="$2"; shift ;; esac ;;
 			--password)   [ $# -ge 2 ] || install_usage; export SSHPASS="$2"; shift ;;
 			--password=*) export SSHPASS="${1#*=}" ;;
 			--port)       [ $# -ge 2 ] || install_usage; INSTALL_PORT="$2"; shift ;;
@@ -191,6 +234,7 @@ target_install() {
 		install_access
 		[ "${check}" = 0 ] || { echo "Login and sudo on ${host} work."; return 0; }
 	fi
+	[ "${restore}" = 0 ] || { install_restore "${name}" "${reboot}"; return; }
 
 	VERIFY_FOR_INSTALL=1 target_verify || die "verify failed: nothing was copied to ${host}"
 	rel="$(deploy_info release)"
@@ -218,25 +262,36 @@ target_install() {
 		return 0
 	fi
 
-	home="${INSTALL_HOME}"
-
 	stamp="$(date +%Y%m%d-%H%M%S)"
-	work="${home}/.rdk-install-${stamp}"
-	backup="${home}/rdk-utils-backup/${BOARD}-${stamp}"
+	work="${INSTALL_HOME}/.rdk-install-${stamp}"
+	backup="$(install_backup_root)/${stamp}"
 	tar -cf - -C "${tmp}" payload.tar files.txt modules.txt sha256.txt apply.sh |
 		install_ssh "mkdir -p '${work}' && tar -xf - -C '${work}'" || die "upload to ${host} failed"
-	install_root "sh '${work}/apply.sh' '${work}' '${backup}'" ||
-		die "install on ${host} failed; nothing was rebooted. Work files left in ${work}, backup in ${backup}"
-	install_ssh "rm -rf '${work}'" </dev/null
-	echo "Restore: sudo sh ${backup}/restore.sh && sudo reboot"
+
+	# The backup comes to this PC before anything on the board changes.
+	running="$(install_ssh 'uname -r; uname -v' </dev/null | tr '\n' ' ')"
+	mkdir -p "${backup}" || die "cannot create ${backup}"
+	if ! { install_root "sh '${work}/apply.sh' backup '${work}'" &&
+	       install_root "tar -cf - -C '${work}/backup' ." | tar -xf - -C "${backup}" &&
+	       ( cd "${backup}" && sha256sum -c --quiet sha256.txt ); }; then
+		rm -rf "${backup}"
+		install_root "rm -rf '${work}'"
+		die "cannot back up ${host}: nothing on the board was changed"
+	fi
+	printf 'board: %s\nhost: %s\ntime: %s\nit ran: %s\n' "${BOARD}" "${host}" "${stamp}" "${running% }" > "${backup}/info.txt"
+	( cd "${backup}" && sha256sum -- info.txt >> sha256.txt )
+	n="$(ls -1 "$(install_backup_root)" | wc -l)"
+	echo "Backup: ${backup} ($(du -sh "${backup}" | cut -f1); ${n} backups use $(du -sh "$(install_backup_root)" | cut -f1), remove the old ones with rm -rf)"
+
+	install_root "sh '${work}/apply.sh' apply '${work}'" ||
+		die "install on ${host} failed; nothing was rebooted. Work files left in ${work}. Go back with: ./build.sh ${BOARD} install ${host} --restore"
+	install_root "rm -rf '${work}'"
+	echo "Go back: ./build.sh ${BOARD} install ${host} --restore --reboot"
 
 	if [ "${reboot}" = 0 ]; then
 		echo "Installed; ${host} runs the new kernel after a reboot."
 		return 0
 	fi
-	log "Rebooting ${host}"
-	bootid="$(install_boot_id)"
-	install_root 'nohup sh -c "sleep 2; reboot" >/dev/null 2>&1 &' >/dev/null
-	install_wait_ssh "${bootid}" || die "${host} did not come back within ${INSTALL_WAIT}s. Restore from its console: sudo sh ${backup}/restore.sh"
+	install_reboot "The files it replaced are in ${backup}"
 	install_check_board "${rel}"
 }

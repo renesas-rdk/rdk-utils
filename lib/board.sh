@@ -23,7 +23,7 @@ declare -gA BUILTIN_TARGET_DESC=(
 	[all]="Everything, in order, ending with deploy"
 	[clean]="Run 'clean' on every target"
 	[verify]="Check the deploy tree without a board (run before install)"
-	[install]="Copy the deploy tree to a board over ssh: install <user@host> [--reboot]"
+	[install]="Copy the deploy tree to a board over ssh: install <user@host> [--reboot], or --restore to undo"
 )
 
 board_names() {

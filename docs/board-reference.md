@@ -153,13 +153,15 @@ tree whose `.ko` files all carry the release's vermagic and appear in
 `modules.dep`. Then it runs `hook_verify`. It exits non-zero on any failure.
 
 `./build.sh <board> install <user@host> [--reboot] [--password <pw>] [--port <n>]
-[--wait <s>] [--dry-run] [--check]` runs `verify`, then copies `DEPLOY_DIR`
+[--wait <s>] [--dry-run] [--check] [--restore [<time>]]` runs `verify`, then copies `DEPLOY_DIR`
 onto the board's `/` over ssh. It leaves out `deploy-info.txt` and the paths
 in `INSTALL_EXCLUDE`.
 
-On the board it first saves the files it replaces, and an existing
-`/usr/lib/modules/<release>`, in `~/rdk-utils-backup/<board>-<time>/` next to
-a `restore.sh`. To go back, run `sudo sh restore.sh` there and reboot. It
+It first saves the files it replaces, and an existing
+`/usr/lib/modules/<release>`, on the PC in `WORKSPACE_DIR/backup/<time>/`.
+It changes nothing on the board when that fails. To go back, run
+`install <user@host> --restore --reboot`. That copies the newest backup back,
+or the one you name. `clean` keeps the backups. On the board, install
 removes the old `/usr/lib/modules/<release>` before the copy, so no module of
 an earlier build stays. After the copy it runs `depmod` and checks the sha256
 of every file.

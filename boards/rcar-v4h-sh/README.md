@@ -111,6 +111,6 @@ The preempt-rt build has its own module tree, `6.18.54-rcarv4h-sh-rt`, next
 to the standard one. `/boot/fitImage` is one file, so the board boots the
 kernel that was installed last.
 
-`install` saves everything it replaces in
-`~/rdk-utils-backup/rcar-v4h-sh-<time>/` on the board. To go back, run
-`sudo sh restore.sh` there and reboot. The backups stay until you remove them.
+`install` saves everything it replaces in `workspace/rcar-v4h-sh/backup/<time>/`
+on the PC. To go back, run `./build.sh rcar-v4h-sh install <user>@<board-ip>
+--restore --reboot`. The backups stay until you remove them.

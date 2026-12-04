@@ -707,7 +707,7 @@ menu_board() {
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first. The files it replaces are saved on the board in ~/rdk-utils-backup/, next to a restore.sh."
+				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first, and the files it replaces are saved on this PC, in $(menu_path "${WORKSPACE_DIR}/backup"). './build.sh ${board} install <user>@<ip> --restore' puts them back."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"

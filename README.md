@@ -87,7 +87,8 @@ deploy-info.txt          what was deployed, from which source
 `install` copies that tree onto the running board over ssh. It takes the
 password from `SSHPASS` or `--password`. Without a password it uses ssh keys
 and passwordless sudo. It first runs `verify` and saves every file it replaces
-on the board in `~/rdk-utils-backup/<board>-<time>/`, next to a `restore.sh`.
+on the board in `workspace/<board>/backup/<time>/` on this PC.
+`install <user>@<board-ip> --restore` copies the newest backup back.
 Then it replaces the module tree of the release, runs depmod and checks every
 file. With `--reboot` it reboots the board, waits for it and checks that the
 board runs the build it installed. `--dry-run` lists
@@ -118,7 +119,7 @@ Targets every board has:
 | `all` | Runs `doctor`, then `kernel`, `modules`, `boot` and `deploy`. This is the default target |
 | `clean` | Runs `clean` on every target. It keeps the sources and the kernel `.config` |
 | `verify` | Checks the deploy tree without a board: the release, the variant, the module vermagic and the board files |
-| `install` | `install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <s>] [--dry-run] [--check]` |
+| `install` | `install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <s>] [--dry-run] [--check] [--restore [<time>]]` |
 
 Boards add their own targets, such as `ipl`. `./build.sh help <board>` lists them.
 
