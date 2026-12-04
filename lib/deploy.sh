@@ -117,6 +117,20 @@ target_deploy() {
 		( cd "${KERNEL_MODULES_OUTPUT_DIR}" &&
 		  find usr -path usr/lib/modules -prune -o -type f -print0 |
 			cpio -0 -pdm --quiet "${dest}" ) || exit 1
+		# The board's own files for the root file system, such as the module
+		# settings. They are in the repository, so the user can read what
+		# install puts on the board.
+		if [ -d "${BOARD_DIR}/rootfs" ]; then
+			echo "Files from ${BOARD_DIR#"${RDK_ROOT}/"}/rootfs:"
+			# The mode on the board does not depend on the umask of the clone.
+			# A file is 644, or 755 when it is executable. The install target
+			# packs every file with root as its owner.
+			( cd "${BOARD_DIR}/rootfs" && find . -type f -printf '%P\n' | sort ) | while IFS= read -r f; do
+				m=644; [ ! -x "${BOARD_DIR}/rootfs/${f}" ] || m=755
+				install -Dm "${m}" "${BOARD_DIR}/rootfs/${f}" "${dest}/${f}" || exit 1
+				echo "  ${f}"
+			done || exit 1
+		fi
 		# Like the distro kernel package, put no debug info on the board.
 		if [ "${DEPLOY_STRIP:-1}" = 1 ]; then
 			find "${dest}/usr/lib/modules/${rel}" -name '*.ko' \

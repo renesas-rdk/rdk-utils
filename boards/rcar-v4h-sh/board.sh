@@ -21,12 +21,6 @@ install_pcie_firmware() {
 hook_kernel_installed() {
 	local dest="$1"
 
-	# The only OF match entry of uio_pdrv_genirq comes from of_id. Without it
-	# no "generic-uio" node binds.
-	install -d "${dest}/usr/lib/modules-load.d" "${dest}/usr/lib/modprobe.d" || return 1
-	echo "uio_pdrv_genirq" > "${dest}/usr/lib/modules-load.d/uio_pdrv_genirq.conf"
-	echo 'options uio_pdrv_genirq of_id="generic-uio"' > "${dest}/usr/lib/modprobe.d/uio_pdrv_genirq.conf"
-
 	# pcie-rcar-gen4.ko requests this firmware on every probe.
 	install_pcie_firmware "${dest}"
 }

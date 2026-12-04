@@ -38,12 +38,6 @@ gles_extract_firmware() {
 mod_install_extra() {
 	local dest="$1" fwtar fwtmp fwsrc name rc=0
 
-	# Auto load pvrsrvkm so that the GPU driver is available for GLES
-	# applications without having to modprobe it manually.
-	install -d "${dest}/usr/lib/modules-load.d" || return 1
-	echo "pvrsrvkm" > "${dest}/usr/lib/modules-load.d/pvrsrvkm.conf"
-	echo "  usr/lib/modules-load.d/pvrsrvkm.conf"
-
 	# pvrsrvkm refuses to initialise unless the GPU firmware comes from the
 	# same DDK release. It checks the firmware header and stops with
 	# "KM and FW version mismatch".

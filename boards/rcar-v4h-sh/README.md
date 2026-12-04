@@ -9,4 +9,5 @@ documentation is in [docs/boards/rcar-v4h-sh.md](../../docs/boards/rcar-v4h-sh.m
 | [modules/](modules), [patches/](patches) | Out-of-tree modules and every patch |
 | [targets/](targets) | The targets `bl31`, `initramfs`, `fitimage`, `uboot` and `ipl` |
 | [ipl/burning/](ipl/burning) | The tools of the IPL burning package |
+| [rootfs/](rootfs) | Files that `install` copies to the board as they are: which modules load at boot, and their parameters |
 | [boot/](boot) | The boot script, the initramfs init and the template for `/boot/uEnv.txt` |

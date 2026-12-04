@@ -149,9 +149,13 @@ except:
 - `install` writes `/boot/fitImage`, `/boot/r8a779g3-sparrow-hawk.dtb` and
   `/boot/r8a779g3-sparrow-hawk-*.dtbo`, not `/boot/Image`.
 - `install` also writes the PCIe PHY firmware and the GPU firmware to
-  `/usr/lib/firmware/`, module settings to `/usr/lib/modules-load.d/` and
-  `/usr/lib/modprobe.d/`, and the `cmemdrv` and `qos` headers to
+  `/usr/lib/firmware/`, and the `cmemdrv` and `qos` headers to
   `/usr/include/`.
+- `install` copies the files in
+  [boards/rcar-v4h-sh/rootfs/](../../boards/rcar-v4h-sh/rootfs) to the same
+  paths on the board. They load `cmemdrv`, `pvrsrvkm` and `uio_pdrv_genirq`
+  at boot and set their parameters. To change one, such as the size that
+  `cmemdrv` reserves, edit the file there and run `deploy`.
 - `/boot/fitImage` is one file. After you install both variants, the board
   boots the one you installed last.
 - After `--reboot`, the check also expects `cmemdrv`, `pvrsrvkm` and

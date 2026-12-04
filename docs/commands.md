@@ -127,6 +127,9 @@ usr/lib/modules/<release>/   in-tree and out-of-tree modules
 deploy-info.txt              board, variant, release, kernel source, Image banner
 ```
 
+A board can have a directory `boards/<board>/rootfs/`. `deploy` copies its
+files into the tree as they are, so `install` puts them on the board.
+
 - `deploy` takes the kernel and the modules only if they are built for the
   requested variant.
 - `deploy` prints a line `Skip: ...` for each part that is not built or does
