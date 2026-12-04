@@ -30,7 +30,7 @@ doctor_header() { echo "#include <$1>" | gcc -E -x c - >/dev/null 2>&1; }
 # doctor [board] checks the shared tools, and CROSS_COMPILE and HOST_TOOLS of
 # the board. Without a board it checks every board.
 cmd_doctor() {
-	local boards=() b t h missing=() pkgs=() tools=() headers=() pymods=() avail
+	local boards=() b t h missing=() pkgs=() tools=() avail
 	if [ -n "${1:-}" ]; then
 		board_exists "$1" || die "unknown board '$1'"
 		boards=("$1")
@@ -47,16 +47,6 @@ cmd_doctor() {
 		)
 	done
 	mapfile -t tools < <(printf '%s\n' "${tools[@]}" | awk 'NF && !seen[$0]++')
-	# "<header>|<package>" records of every board's HOST_HEADERS.
-	for b in "${boards[@]}"; do
-		mapfile -t -O "${#headers[@]}" headers < <(board_load "${b}" >/dev/null; printf '%s\n' "${HOST_HEADERS[@]}")
-	done
-	mapfile -t headers < <(printf '%s\n' "${headers[@]}" | awk 'NF && !seen[$0]++')
-	# "<module>|<package>" records of every board's HOST_PYTHON.
-	for b in "${boards[@]}"; do
-		mapfile -t -O "${#pymods[@]}" pymods < <(board_load "${b}" >/dev/null; printf '%s\n' "${HOST_PYTHON[@]}")
-	done
-	mapfile -t pymods < <(printf '%s\n' "${pymods[@]}" | awk 'NF && !seen[$0]++')
 
 	echo "Host tools${1:+ for $1}:"
 	for t in "${tools[@]}"; do
@@ -82,24 +72,6 @@ cmd_doctor() {
 		missing+=(libelf-headers)
 		pkgs+=(libelf-dev)
 	fi
-	for h in "${headers[@]}"; do
-		if doctor_header "${h%%|*}"; then
-			echo "  ok       ${h%%|*}"
-		else
-			echo "  MISSING  ${h%%|*}"
-			missing+=("${h%%|*}")
-			pkgs+=("${h#*|}")
-		fi
-	done
-	for h in "${pymods[@]}"; do
-		if python3 -c "import ${h%%|*}" 2>/dev/null; then
-			echo "  ok       python3 module ${h%%|*}"
-		else
-			echo "  MISSING  python3 module ${h%%|*}"
-			missing+=("python3:${h%%|*}")
-			pkgs+=("${h#*|}")
-		fi
-	done
 	if doctor_has dialog; then
 		echo "  ok       dialog (menu)"
 	else

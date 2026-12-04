@@ -74,6 +74,8 @@ target_all() {
 		run_target "${t}" all || die "${BOARD}: '${t}' failed; the targets after it did not run"
 	done
 	log "${BOARD}: all done. Deploy tree: ${DEPLOY_DIR}"
+	[ "${#BOOT_TARGETS[@]}" = 0 ] ||
+		echo "Not built by 'all', because the board boots without them: ${BOOT_TARGETS[*]} (./build.sh ${BOARD} boot)"
 	if [ -s "${RDK_NOTES}" ]; then
 		echo
 		echo "This build used sources you changed in the workspace:"
@@ -89,9 +91,13 @@ target_all() {
 # clean runs 'clean' on every target of ALL_TARGETS, last first. It keeps the
 # kernel's .config and the downloaded sources.
 target_clean() {
-	local i rc=0
+	local i rc=0 t
 	for ((i = ${#ALL_TARGETS[@]} - 1; i >= 0; i--)); do
 		run_target "${ALL_TARGETS[i]}" clean || rc=1
+	done
+	# The boot chain targets that 'all' leaves out.
+	for t in "${BOOT_TARGETS[@]}"; do
+		case " ${ALL_TARGETS[*]} " in *" ${t} "*) ;; *) run_target "${t}" clean || rc=1 ;; esac
 	done
 	return "${rc}"
 }

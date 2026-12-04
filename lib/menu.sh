@@ -699,7 +699,7 @@ menu_board() {
 			build)
 				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel, the extra modules and the boot files for the ${DESCRIPTION}, and collect them in ${out}.\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
+				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel and the extra modules for the ${DESCRIPTION}, and collect them in ${out}.${BOOT_TARGETS:+ The boot chain (${BOOT_TARGETS[*]}) is not part of it, because the board boots without a new one. \"Rebuild one part\" builds it.}\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
 				;;
 			install)
 				if [ -z "${built}" ]; then

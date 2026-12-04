@@ -18,7 +18,7 @@ declare -gA BUILTIN_TARGET_SUBS=(
 declare -gA BUILTIN_TARGET_DESC=(
 	[kernel]="Linux kernel: Image, device trees, in-tree modules"
 	[modules]="Out-of-tree kernel modules"
-	[boot]="Boot chain"
+	[boot]="Boot chain, which 'all' leaves out"
 	[deploy]="Collect everything built into workspace/<board>/deploy (rootfs layout)"
 	[all]="Everything, in order, ending with deploy"
 	[clean]="Run 'clean' on every target"
@@ -66,8 +66,8 @@ board_load() {
 	DEFCONFIG="" KERNEL_CONFIG_FRAGMENT="" KERNEL_LOCALVERSION=""
 	KERNEL_DTC_FLAGS="" KBUILD_BUILD_USER=ubuntu KBUILD_BUILD_HOST="${name}"
 	GIT_SHALLOW=1
-	TARGETS=() ALL_TARGETS=(kernel modules boot deploy) BOOT_TARGETS=()
-	MODULES=() VARIANTS=() OPTIONS=() HOST_TOOLS=() HOST_HEADERS=() HOST_PYTHON=()
+	TARGETS=() ALL_TARGETS=(kernel modules deploy) BOOT_TARGETS=()
+	MODULES=() VARIANTS=() OPTIONS=() HOST_TOOLS=()
 	DEPLOY_DTBS=() DEPLOY_STRIP=1 INSTALL_EXCLUDE=()
 
 	# shellcheck disable=SC1090,SC1091
