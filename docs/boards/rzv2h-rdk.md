@@ -45,7 +45,7 @@ Set these in the environment, or under **Settings** in the menu.
 | Variable | Default | Choices |
 |---|---|---|
 | `IPL_BOARDS` | `ver101` | `ver101`, `ver1`, `"ver1 ver101"` |
-| `IPL_MODE` | `remoteproc` | `remoteproc`, `ca55-1.8ghz`, `cm33-coldboot`, `custom` |
+| `IPL_MODE` | `remoteproc` | `remoteproc`, `ca55-1.8ghz`, `cm33-coldboot` |
 
 `IPL_MODE` sets who starts the CM33 and CR8 cores, and the CA55 clock.
 
@@ -54,7 +54,6 @@ Set these in the environment, or under **Settings** in the menu.
 | `remoteproc` | Linux starts the CM33 and CR8 cores with remoteproc, or U-Boot starts them | xSPI or SD | keep it |
 | `ca55-1.8ghz` | BL2 loads the CM33 firmware. The CA55 runs at 1.8GHz | xSPI only | remove it, or comment it out with `#` |
 | `cm33-coldboot` | The CM33 boots first and starts the CA55 | xSPI only | remove it, or comment it out with `#` |
-| `custom` | The options in `ipl/machine-features.conf`, in `IPL_FEATURES_FILE=<file>` or in `IPL_FEATURES="<options>"` | as the options say | as the options say |
 
 Build the kernel and the IPL with the same `IPL_MODE`:
 
@@ -70,14 +69,13 @@ Build the kernel and the IPL with the same `IPL_MODE`:
 | Sub-command | What it does |
 |---|---|
 | `all` | Checks out and patches TF-A and U-Boot, then builds. It builds a source tree with local changes as it is and prints `Modified source:` |
-| `keep` | Rebuilds the sources as they are |
 | `force` | Discards local changes, then does what `all` does |
 | `clean` | Removes the output and keeps the sources |
 
-The sources are in `workspace/rzv2h-rdk/ipl-work/` (`IPL_WORK_DIR`). The
-output is in `workspace/rzv2h-rdk/ipl-out/` (`IPL_OUT_DIR`).
+The sources are in `workspace/rzv2h-rdk/ipl-work/`. The output is in
+`workspace/rzv2h-rdk/ipl-out/`.
 [ipl/README.md](../../boards/rzv2h-rdk/ipl/README.md) lists the output files
-and the options of `custom`.
+and the options behind each mode.
 
 A changed TF-A or U-Boot tree does not get a pin or a patch that changed in
 this repository. `ipl force` goes back to the pinned, patched sources.
