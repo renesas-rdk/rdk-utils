@@ -19,7 +19,7 @@ loads and in the IPL.
 ./build.sh rzv2h-rdk --variant preempt-rt
 ./build.sh rzv2h-rdk modules all vspm         # one module
 IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl
-IPL_MODE=u-boot ./build.sh rzv2h-rdk          # another IPL mode, see Boot chain
+IPL_MODE=cm33-coldboot ./build.sh rzv2h-rdk   # another IPL mode, see Boot chain
 ```
 
 ## Vendor tarballs
@@ -43,15 +43,15 @@ Settings.
 
 | `IPL_MODE` | What it means | Remoteproc overlay on the board |
 |---|---|---|
-| `remoteproc` (default) | Linux starts the CM33 and CR8 cores with remoteproc | on |
-| `u-boot` | U-Boot starts the CM33 and CR8 cores. The IPL is the same as in `remoteproc` | on or off |
+| `remoteproc` (default) | Linux starts the CM33 and CR8 cores with remoteproc, or U-Boot starts them | on |
 | `ca55-1.8ghz` | BL2 loads the CM33 firmware, and the CA55 runs at 1.8GHz. xSPI boot only | off |
 | `cm33-coldboot` | the CM33 boots first and starts the CA55. xSPI boot only | off |
 | `custom` | the options in `ipl/machine-features.conf`, in `IPL_FEATURES_FILE=<file>` or in `IPL_FEATURES="<options>"` | as the options say |
 
-With the overlay on in the mode `u-boot`, Linux attaches to the cores that
-U-Boot started. In the modes with the overlay off, remove `enable_overlay_remoteproc=1` from
-`/boot/uEnv.txt` on the board. The build ends with a line `Important: ...`
+The mode `remoteproc` also covers the mode of the Multi-OS package where
+U-Boot starts the cores, because both build the same IPL. Linux then attaches
+to the cores that U-Boot started. In the modes with the overlay off, remove
+`enable_overlay_remoteproc=1` from `/boot/uEnv.txt` on the board. The build ends with a line `Important: ...`
 that says so, and the menu shows it in its result box.
 
 Build the kernel and the IPL with the same `IPL_MODE`. In the mode
@@ -81,7 +81,7 @@ U-Boot imports `/boot/uEnv.txt` from microSD partition 2. It loads
 overlay that `uEnv.txt` enables with `enable_overlay_<name>=1`. The remoteproc
 nodes for CM33 and CR8 exist only in `rzv2h-rdk-remoteproc.dtbo`. Keep
 `enable_overlay_remoteproc=1` with the remoteproc IPL and leave it unset in
-the other IPL modes. [boot/uEnv.txt](boot/uEnv.txt) is a template for the
+the modes `ca55-1.8ghz` and `cm33-coldboot`. [boot/uEnv.txt](boot/uEnv.txt) is a template for the
 remoteproc mode.
 
 ## Out-of-tree modules

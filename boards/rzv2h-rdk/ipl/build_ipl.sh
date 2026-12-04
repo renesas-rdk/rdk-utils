@@ -352,8 +352,12 @@ write_info() {
 		echo
 		if has_feature RZ_REMOTEPROC; then
 			echo "Set \`enable_overlay_remoteproc=1\` (remoteproc DT overlay)."
+		elif has_feature RZ_SRAM_REGION_ACCESS; then
+			echo "\`enable_overlay_remoteproc=1\` (remoteproc DT overlay) is optional. With it,"
+			echo "Linux attaches to the cores that U-Boot started."
 		else
-			echo "Do **not** set \`enable_overlay_remoteproc\` (remoteproc DT overlay)."
+			echo "Do **not** set \`enable_overlay_remoteproc\` (remoteproc DT overlay). Without"
+			echo "\`RZ_SRAM_REGION_ACCESS\` the remoteproc driver cannot access the MCPU SRAM."
 		fi
 		if has_feature RZ_CA55_CPU_CLOCKUP; then
 			echo

@@ -1,14 +1,15 @@
 # shellcheck shell=bash
 # RZ/V2H RDK hooks, sourced after board.conf.
 
-# Print the options of ipl/build_ipl.sh for IPL_MODE. IPL_FEATURES overrides
+# Print the options of ipl/build_ipl.sh for IPL_MODE. The mode of the Multi-OS
+# package where U-Boot starts the cores builds the same IPL as remoteproc, so
+# it has no name here. IPL_FEATURES overrides
 # the mode. The mode custom reads IPL_FEATURES_FILE, by default
 # ipl/machine-features.conf.
 rz_ipl_features() {
 	local file="${IPL_FEATURES_FILE:-${BOARD_DIR}/ipl/machine-features.conf}"
 	case "${IPL_MODE}" in
 		remoteproc)    echo "RZ_SRAM_REGION_ACCESS RZ_REMOTEPROC" ;;
-		u-boot)        echo "RZ_SRAM_REGION_ACCESS" ;;
 		ca55-1.8ghz)   echo "RZ_CM33_FIRMWARE_LOAD RZ_CA55_CPU_CLOCKUP" ;;
 		cm33-coldboot) echo "RZ_CM33_COLDBOOT" ;;
 		custom)
@@ -16,7 +17,7 @@ rz_ipl_features() {
 			[ -f "${file}" ] || die "IPL options file ${file} not found"
 			sed -n 's/^[[:space:]]*MACHINE_FEATURES:append[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "${file}" | xargs
 			;;
-		*) die "IPL_MODE: unknown mode '${IPL_MODE}' (one of: remoteproc u-boot ca55-1.8ghz cm33-coldboot custom)" ;;
+		*) die "IPL_MODE: unknown mode '${IPL_MODE}' (one of: remoteproc ca55-1.8ghz cm33-coldboot custom)" ;;
 	esac
 }
 

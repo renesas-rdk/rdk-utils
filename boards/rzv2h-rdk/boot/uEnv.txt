@@ -11,9 +11,9 @@
 #enable_overlay_audio_codec=1
 enable_overlay_can=1
 #enable_overlay_spi=1
-# remoteproc (CM33, CR8 core0/core1): only with the remoteproc IPL
-# (RZ_SRAM_REGION_ACCESS + RZ_REMOTEPROC). Leave it off for CM33 cold boot,
-# CM33 firmware load/CA55 1.8GHz or CM33/CR8 started from U-Boot.
+# remoteproc (CM33, CR8 core0/core1): with the remoteproc IPL
+# (RZ_SRAM_REGION_ACCESS), also when U-Boot starts the cores. Leave it off
+# for CM33 cold boot and for CM33 firmware load/CA55 1.8GHz.
 enable_overlay_remoteproc=1
 #
 # ---------------------------------------------------------------------------

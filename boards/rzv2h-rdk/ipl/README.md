@@ -62,8 +62,10 @@ Select the options in one of three ways:
 - pass `-f "<list>"` to override the file
 
 `./build.sh rzv2h-rdk ipl` does not read the file by default. It takes the options from
-`IPL_MODE`, which names one of the four modes above, and the menu offers that under Settings.
-`IPL_MODE=custom` reads `machine-features.conf`.
+`IPL_MODE`, and the menu offers that under Settings. Its modes are `remoteproc`,
+`ca55-1.8ghz` and `cm33-coldboot`. The mode with CM33/CR8 started from U-Boot has no name
+there, because its IPL is the one of `remoteproc`. `IPL_MODE=custom` reads
+`machine-features.conf`.
 
 ## Kernel patch for CA55 1.8GHz
 
@@ -199,9 +201,10 @@ The first partition must start after the IPL area, at 1MiB or later.
 - The kernel remoteproc nodes (`cm33`, `cr8_0`, `cr8_1`) and their OpenAMP carveouts
   (`vdev0*` at 0x43000000 to 0x434fffff) are in the overlay `rzv2h-rdk-remoteproc.dtbo`, not
   in the base RDK device trees. Set `enable_overlay_remoteproc=1` in `boot/uEnv.txt` for the
-  remoteproc mode only, and leave it unset in the other modes. In those modes the IPL,
-  U-Boot or CM33 starts the remote cores. A remoteproc `stop` or `start` would reset them
-  and wipe their memory. Without `RZ_SRAM_REGION_ACCESS` the driver's accesses to the MCPU
-  SRAM also abort.
+  remoteproc mode. It may stay set when U-Boot starts the cores, because the IPL is the
+  same and the driver attaches to cores that already run. A remoteproc `stop` or `start`
+  then still resets such a core and loads it again. Leave it unset in the modes with
+  `RZ_CM33_COLDBOOT` or `RZ_CM33_FIRMWARE_LOAD`. There the IPL or CM33 starts the remote
+  cores, and without `RZ_SRAM_REGION_ACCESS` the driver's accesses to the MCPU SRAM abort.
 - U-Boot has no RZ/V2H driver for PCIe, NVMe or USB3 (xHCI). To use an SSD for the rootfs,
   keep the kernel on microSD and set `rootdev` in `uEnv.txt`.
