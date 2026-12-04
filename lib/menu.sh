@@ -14,7 +14,9 @@
 # "Label:" in a column MENU_KW wide. Paths are relative to the repository,
 # which the line above the dialog names.
 
-MENU_LAST="${MENU_LAST:-${RDK_ROOT}/workspace/.last}"
+# The remembered answers are next to the workspaces. MENU_LAST=<file> is for
+# tests.
+MENU_LAST="${MENU_LAST:-${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}/.last}"
 # Arguments appended after --variant, such as --reboot for install.
 MENU_EXTRA=()
 
@@ -282,7 +284,7 @@ menu_run_bg() {
 
 # Tell the user how a background run ended. On failure, offer the log.
 menu_result() {
-	local rc="$1" log="$2" step view why text mod imp
+	local rc="$1" log="$2" step view why text mod imp cc
 	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
 	# Sources the user changed in the workspace, which this run built.
 	mod="$(grep -a '^Modified source: ' "${log}" | sed 's/^Modified source: //; s/: .*//' | sort -u | paste -sd, | sed 's/,/, /g')"
@@ -303,6 +305,10 @@ menu_result() {
 			verify)
 				text+="$(menu_kv Result "$(grep -a -A1 '^Result$' "${log}" | tail -n 1 | sed 's/^ *//')")\n"
 				;;
+			install)
+				# Where the backup is, and what the board runs after the reboot.
+				text+="$(grep -a -E '^Backup: |^  (ok|FAIL)  ' "${log}" | sed 's/ (.* backups use.*//' | tr -cd '[:print:]\n' | sed 's/\\/\\\\/g')\n\n"
+				;;
 			all | deploy)
 				[ -z "$(menu_built)" ] || text+="$(menu_kv Built "$(menu_built)")\n$(menu_kv Output "$(menu_path "${DEPLOY_DIR}")")\n"
 				;;
@@ -318,7 +324,9 @@ menu_result() {
 		on && /^[ \t]+[^ \t]/ { sub(/^[ \t]+/, ""); blk = blk " " $0; next }
 		{ on = 0 }
 		END { if (prev != "") print prev "\n"; print blk }' "${log}" | tr -cd '[:print:]\n')"
-	[ -n "${why}" ] || why="$(grep -a -E '^ERROR:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
+	# The error of a compiler or of make says more than "build failed".
+	cc="$(grep -a -E '^ERROR:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
+	if [ -z "${why}" ]; then why="${cc}"; elif [ -n "${cc}" ]; then why="${cc}"$'\n\n'"${why}"; fi
 	[ -n "${why}" ] || why="$(tail -n 6 "${log}" | tr -cd '[:print:]\n')"
 	why="${why//"${RDK_ROOT}/"/}"
 	why="${why//\\/\\\\}"
@@ -392,7 +400,7 @@ menu_tools_ok() {
 # The release in the deploy tree. Empty when nothing is built.
 menu_built() {
 	[ -f "${DEPLOY_DIR}/deploy-info.txt" ] || return 0
-	awk '$1 == "release:" {print $2; exit}' "${DEPLOY_DIR}/deploy-info.txt"
+	awk '$1 == "release:" && $2 != "not" {print $2; exit}' "${DEPLOY_DIR}/deploy-info.txt"
 }
 
 # The kernel type of the deploy tree. Check and install act on what is built,
@@ -516,9 +524,11 @@ menu_ask_install() {
 # behind the progress screen, the editor takes the whole screen, and the menu
 # comes back when it ends. Returns 20 when the user wants to build now.
 menu_config() {
-	local board="$1" variant="$2" log err rc before after
+	local board="$1" variant="$2" log err rc before after env=()
 	local MENU_TITLE="Change kernel options"
-	menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
+	# The options of Settings, such as one that adds a kernel patch.
+	env=("${@:3}")
+	menu_command "${board}" kernel menuconfig "${variant}" "${env[@]}" >/dev/null
 	menu_ask "Open the kernel configuration editor. Later builds keep your changes. \"Rebuild one part > kernel > defconfig\" goes back to the board default.\n\n$(menu_kv Command "${MENU_LINE}")" \
 		--yes-label "Open" --no-label "Back" || return 1
 	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
@@ -535,7 +545,7 @@ menu_config() {
 	fi
 	before="$(sha256sum "${KERNEL_DIR}/.config" 2>/dev/null)"
 	err="$(mktemp)"
-	menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
+	menu_command "${board}" kernel menuconfig "${variant}" "${env[@]}" >/dev/null
 	# The editor reads every Kconfig file before it draws.
 	menu_dialog --title " ${MENU_TITLE} " --infobox "\n  Opening the editor..." 5 "${MENU_W}"
 	# Ctrl-C stops the editor and not the menu.
@@ -609,7 +619,7 @@ menu_settings() {
 menu_board() {
 	local board="$1" variant task key=1 items o name v part built text kind mode out
 	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
-	local again a_target a_sub
+	local again a_target a_sub a_how=""
 	local -A opt=()
 	local env=() exported
 
@@ -655,7 +665,12 @@ menu_board() {
 		again="$(menu_last_get "again.${board}")"
 		if [ -n "${again}" ]; then
 			IFS='|' read -r a_target a_sub <<< "${again}"
-			items+=(R "$(printf '%-30s%s' "Run again" "${a_target}${a_sub:+ ${a_sub}}, starts at once")")
+			case "${a_target}:${a_sub}" in
+				install:*) a_how="asks for the board" ;;
+				*:reset-src | *:clean | *:force | *:defconfig | clean:*) a_how="asks first" ;;
+				*) a_how="starts at once" ;;
+			esac
+			items+=(R "$(printf '%-30s%s' "Run again" "${a_target}${a_sub:+ ${a_sub}}, ${a_how}")")
 		fi
 		items+=(
 			1   "Build everything              start here"
@@ -675,7 +690,8 @@ menu_board() {
 		task="${tasks[${key}]:-}"
 		MENU_AGAIN="" MENU_NOASK=0
 		if [ "${task}" = again ]; then
-			MENU_NOASK=1
+			# A run that discards something asks again.
+			[ "${a_how}" != "starts at once" ] || MENU_NOASK=1
 			case "${a_target}" in
 				all)     task=build ;;
 				install) task=install ;;
@@ -699,7 +715,7 @@ menu_board() {
 					continue
 				fi
 				menu_ask_install "${board}" "$(menu_built_variant)" || continue
-				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first, and the files it replaces are saved on this PC, in $(menu_path "${WORKSPACE_DIR}/backup"). './build.sh ${board} install <user>@<ip> --restore' puts them back."
+				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first, and the files it replaces are saved on this PC, in $(menu_path "${WORKSPACE_DIR}/backup"). './build.sh ${board} install <user>@<ip> --restore --reboot' puts them back."
 				;;
 			doctor)
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"
@@ -724,7 +740,7 @@ menu_board() {
 				key=R
 				;;
 			config)
-				menu_config "${board}" "${variant}"
+				menu_config "${board}" "${variant}" "${env[@]}"
 				if [ $? = 20 ] && menu_tools_ok "${board}"; then
 					menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
 					MENU_NOASK=1 MENU_AGAIN="all|" menu_go bg "Build everything" "" && key=2

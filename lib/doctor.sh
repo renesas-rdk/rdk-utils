@@ -30,7 +30,7 @@ doctor_header() { echo "#include <$1>" | gcc -E -x c - >/dev/null 2>&1; }
 # doctor [board] checks the shared tools, and CROSS_COMPILE and HOST_TOOLS of
 # the board. Without a board it checks every board.
 cmd_doctor() {
-	local boards=() b t h missing=() pkgs=() tools=() avail
+	local boards=() b t h missing=() pkgs=() tools=() avail ws
 	if [ -n "${1:-}" ]; then
 		board_exists "$1" || die "unknown board '$1'"
 		boards=("$1")
@@ -83,11 +83,14 @@ cmd_doctor() {
 		echo "  optional ccache missing: a build after 'clean' compiles everything again (sudo apt install ccache)"
 	fi
 
-	mkdir -p "${RDK_ROOT}/workspace" 2>/dev/null
-	avail="$(df -Pk "${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}" 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')"
+	# The workspace may not exist yet. Its nearest existing parent is on the
+	# same disk.
+	ws="$(abspath "${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}")"
+	while [ ! -d "${ws}" ] && [ "${ws}" != / ]; do ws="$(dirname "${ws}")"; done
+	avail="$(df -Pk "${ws}" 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')"
 	if [ -n "${avail}" ]; then
-		if [ "${avail}" -lt 30 ]; then
-			echo "  LOW      ${avail} GiB free for the workspace (a board needs about 30 GiB)"
+		if [ "${avail}" -lt 10 ]; then
+			echo "  LOW      ${avail} GiB free for the workspace (a board needs about 10 GiB)"
 		else
 			echo "  ok       ${avail} GiB free for the workspace"
 		fi
