@@ -42,9 +42,17 @@ install_root() {
 
 # Log in and become root before anything is packed or copied. Sets INSTALL_HOME.
 install_access() {
-	local out
-	out="$(install_ssh 'echo "$HOME"; uname -r' </dev/null 2>&1)" ||
-		die "cannot log in to ${INSTALL_HOST}: $(printf '%s\n' "${out:-no answer}" | tr -d '\r' | tail -n 1)"
+	local out hint
+	if ! out="$(install_ssh 'echo "$HOME"; uname -r' </dev/null 2>&1)"; then
+		out="$(printf '%s\n' "${out:-no answer}" | tr -d '\r' | tail -n 1)"
+		case "${out}" in
+			*"Permission denied"*)
+				if [ -n "${SSHPASS:-}" ]; then hint="Check the user name and the password."
+				else hint="Give the password with SSHPASS=<password> or --password <password>, or set up an ssh key."; fi ;;
+			*) hint="Check the address, the network cable and that the board has booted." ;;
+		esac
+		die "cannot log in to ${INSTALL_HOST}: ${out%.}. ${hint}"
+	fi
 	INSTALL_HOME="$(printf '%s\n' "${out}" | sed -n 1p)"
 	echo "Board runs $(printf '%s\n' "${out}" | sed -n 2p)"
 	install_root true >/dev/null 2>&1 ||
@@ -119,7 +127,7 @@ install_keep_modules() {
 
 	want="$(find "${DEPLOY_DIR}/usr/lib/modules/${rel}" -name '*.ko' -print -quit | xargs -r modinfo -F vermagic)"
 	for name in $(module_names); do
-		module_missing_source "${name}" >/dev/null || continue
+		deploy_left_out "${name}" || continue
 		p="usr/lib/modules/${rel}/$(module_ko_path "${name}")"
 		! grep -qxF "${p}" "${tmp}/files.txt" || continue
 		ko="${tmp}/keep/${p}"
@@ -167,7 +175,7 @@ install_reboot() {
 
 # Copy the backup <name>, or the newest one, back onto the board.
 install_restore() {
-	local name="$1" reboot="$2" root dir work
+	local name="$1" reboot="$2" root dir work was now
 	root="$(install_backup_root)"
 	[ -n "${name}" ] || name="$(ls -1 "${root}" 2>/dev/null | sort | tail -n 1)"
 	[ -n "${name}" ] || die "no backup in ${root}"
@@ -186,7 +194,20 @@ install_restore() {
 		return 0
 	fi
 	install_reboot "The backup is still in ${dir}"
-	echo "Board runs $(install_ssh 'uname -r' </dev/null)"
+	# Every build has the same release. The build number and date tell whether
+	# the kernel from before the install runs again.
+	was="$(sed -n 's/^it ran: //p' "${dir}/info.txt")"
+	now="$(install_ssh 'uname -r; uname -v' </dev/null | tr '\n' ' ')"
+	echo "Board runs ${now% }"
+	if [ -z "${was}" ]; then
+		:
+	elif [ "${now% }" = "${was}" ]; then
+		echo "  ok    it is the kernel from before the install"
+	else
+		echo "  FAIL  before the install the board ran: ${was}"
+		echo "        Does the board load its kernel from another partition or device?"
+		return 1
+	fi
 }
 
 install_boot_id() { install_ssh 'cat /proc/sys/kernel/random/boot_id' </dev/null 2>/dev/null; }
@@ -194,11 +215,11 @@ install_boot_id() { install_ssh 'cat /proc/sys/kernel/random/boot_id' </dev/null
 # Wait until the board answers with another boot id than <id>, so the sshd of
 # the old boot is not taken for the new one.
 install_wait_ssh() {
-	local old="$1" i=0 now
-	while [ "${i}" -lt "${INSTALL_WAIT}" ]; do
+	local old="$1" start="${SECONDS}" now=""
+	while [ $((SECONDS - start)) -lt "${INSTALL_WAIT}" ]; do
 		now="$(install_boot_id)"
-		[ -z "${now}" ] || [ "${now}" = "${old}" ] || { echo "board back after ~${i}s"; return 0; }
-		sleep 5; i=$((i + 5))
+		[ -z "${now}" ] || [ "${now}" = "${old}" ] || { echo "board back after ~$((SECONDS - start))s"; return 0; }
+		sleep 5
 	done
 	[ -z "${now}" ] || echo "Error: ${INSTALL_HOST} answers, but it did not reboot" >&2
 	return 1
@@ -270,7 +291,8 @@ target_install() {
 			              case "${2:-}" in ""|--*) ;; *) name="$2"; shift ;; esac ;;
 			--password)   [ $# -ge 2 ] || install_usage; export SSHPASS="$2"; shift ;;
 			--password=*) export SSHPASS="${1#*=}" ;;
-			--wait)       [ $# -ge 2 ] || install_usage; INSTALL_WAIT="$2"; shift ;;
+			--wait)       [ $# -ge 2 ] || install_usage; INSTALL_WAIT="$2"; shift
+			              case "${INSTALL_WAIT}" in ""|*[!0-9]*) die "--wait needs a number of seconds, not '${INSTALL_WAIT}'" ;; esac ;;
 			*)            install_usage ;;
 		esac
 		shift
