@@ -264,7 +264,7 @@ target_kernel() {
 	esac
 
 	# The menu runs menuconfig in two steps. RDK_MENUCONFIG=prepare does
-	# everything but the editor, and the menu shows it behind its progress bar.
+	# everything but the editor, and the menu shows it behind its progress screen.
 	# RDK_MENUCONFIG=edit then only opens the editor, and prints nothing.
 	if [ "${sub}" = menuconfig ] && [ "${RDK_MENUCONFIG:-}" = edit ]; then
 		kernel_tree_valid || die "no kernel source at ${KERNEL_DIR}"

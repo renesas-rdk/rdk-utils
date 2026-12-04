@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The interactive menu, drawn with dialog and organised by task for someone
 # new to the repository. It has no build logic. Every entry assembles a
-# build.sh command, shows it, runs it behind a progress bar and comes back.
+# build.sh command, shows it, runs it behind a progress screen and comes back.
 # The output of the run goes to workspace/<board>/logs/.
 #
 # workspace/.last, readable by its owner only, remembers the answers between
@@ -204,7 +204,7 @@ declare -gA MENU_SUB_DESC=(
 	[busybox]="Build busybox only"
 )
 
-# The stages of <target> for the progress bar. boot expands to the board's
+# The stages of <target> for the progress screen. boot expands to the board's
 # boot chain targets.
 menu_stages() {
 	local t
@@ -221,111 +221,57 @@ menu_stages() {
 
 menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
 
-# How long each stage took before, as lines "<stage>[.<variant>]=<seconds>".
-menu_times_file() { echo "${WORKSPACE_DIR}/logs/.stage-times"; }
-
-menu_time_get() {
-	sed -n "s/^$1${KERNEL_VARIANT:+.${KERNEL_VARIANT}}=//p" "$(menu_times_file)" 2>/dev/null | tail -n 1
-}
-
-# Remember <seconds> for <stage>. A run with nothing to build is short, so the
-# time only drops by a quarter at once.
-menu_time_set() {
-	local key="$1${KERNEL_VARIANT:+.${KERNEL_VARIANT}}" old f tmp
-	f="$(menu_times_file)"
-	old="$(menu_time_get "$1")"
-	[ -z "${old}" ] || [ "$2" -ge $((old * 3 / 4)) ] || set -- "$1" $((old * 3 / 4))
-	tmp="${f}.tmp"
-	{ [ ! -f "${f}" ] || grep -v "^${key}=" "${f}"; echo "${key}=$2"; } > "${tmp}" 2>/dev/null && mv "${tmp}" "${f}"
-}
-
-# How far a stage is, in thousandths, after <elapsed> seconds. With the time
-# of an earlier run it reaches 900 at that time. Without one it rises fast at
-# first. Either way it keeps rising slowly and never reaches 1000, so a long
-# stage does not look stuck.
-menu_stage_part() {
-	local t="$1" est="${2:-0}"
-	if [ "${est}" -le 0 ]; then
-		echo $((900 * t / (t + 120)))
-	elif [ "${t}" -le "${est}" ]; then
-		echo $((900 * t / est))
-	else
-		echo $((900 + 90 * (t - est) / t))
-	fi
-}
-
 # Run the command behind a progress screen, with its output in <log>. The
-# screen lists every stage with its state and time. A line
-# "==> <board>: <stage>" in the log starts a stage. The bar moves inside a
-# stage too, by the time the stage took in an earlier run. The screen also
-# shows the last log line, so the user sees that a long stage is still
-# running. A key or a mouse click asks whether to stop the run. Sets MENU_TIME
-# and MENU_STOPPED.
+# screen lists every stage with its state and time, and the last log line, so
+# the user sees that a long stage is still running. A line
+# "==> <board>: <stage>" in the log starts a stage. A key or a mouse click
+# asks whether to stop the run. Sets MENU_TIME and MENU_STOPPED.
 menu_run_bg() {
-	local log="$1" pid gauge gfd n i=0 j name last now text key ask=0 start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
-	local est=() weight=() total=0 known=0 sum=0 before pct hint rc
+	local log="$1" pid n i=0 j name last now text key ask start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
 	shift
 	stages=("$@")
 	n="${#stages[@]}"
 	began[0]="${start}"
-	# A stage without a remembered time weighs as much as the average of the others.
-	for ((j = 0; j < n; j++)); do
-		est[j]="$(menu_time_get "${stages[j]}")"
-		[ -z "${est[j]}" ] || { known=$((known + 1)); sum=$((sum + est[j])); }
-	done
-	for ((j = 0; j < n; j++)); do
-		weight[j]="${est[j]:-$((known > 0 ? sum / known : 60))}"
-		[ "${weight[j]}" -gt 0 ] || weight[j]=1
-		total=$((total + weight[j]))
-	done
 	MENU_STOPPED=0
 	mkdir -p "$(dirname "${log}")" || return 1
 	# The run gets its own session. Ctrl-C then reaches only the menu, which
 	# asks first, and the menu can stop the whole run as one process group.
 	setsid env "${MENU_ENV[@]}" "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > "${log}" 2>&1 < /dev/null &
 	pid=$!
+	ask=0
 	trap 'ask=1' INT
 	while kill -0 "${pid}" 2>/dev/null; do
-		exec {gfd}> >(menu_dialog --title " ${MENU_TITLE}: running " \
-			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
-			--cr-wrap --no-collapse --gauge "  Starting..." $((n + 10)) "${MENU_W}" 0)
-		gauge=$!
-		ask=0
-		while [ "${ask}" = 0 ] && kill -0 "${pid}" 2>/dev/null; do
-			now="${SECONDS}"
-			name="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
-			for ((j = i + 1; j < n; j++)); do
-				[ "${stages[j]}" = "${name}" ] || continue
-				# The stages in between ran too fast to show.
-				while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
-			done
-			text=""
-			before=0
-			for ((j = 0; j < n; j++)); do
-				if [ "${j}" -lt "${i}" ]; then
-					text+="$(printf '  %-9s%-14s%s' done "${stages[j]}" "$(menu_time $((began[j + 1] - began[j])))")\n"
-					before=$((before + weight[j]))
-				elif [ "${j}" = "${i}" ]; then
-					hint=""
-					[ -z "${est[j]}" ] || [ "${est[j]}" -lt 20 ] || hint="   (last time: $(menu_time "${est[j]}"))"
-					text+="$(printf '  %-9s%-14s%s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))" "${hint}")\n"
-					pct=$(((before * 1000 + weight[j] * $(menu_stage_part $((now - began[j])) "${est[j]:-0}")) / (total * 10)))
-				else
-					text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
-				fi
-			done
-			last="$(tail -n 1 "${log}" 2>/dev/null | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
-			printf 'XXX\n%d\n%b\n  %s\n\n  To stop: press Esc, or click anywhere.\nXXX\n' \
-				"${pct}" "${text}" "${last}" >&"${gfd}" 2>/dev/null || break
-			# Wait one second. A key or a mouse click ends the wait and asks to stop.
-			if IFS= read -rsn1 -t 1 key < /dev/tty; then
-				while IFS= read -rsn1 -t 0.05 key < /dev/tty; do :; done
-				ask=1
+		now="${SECONDS}"
+		name="$(grep -a "^==> ${BOARD}: " "${log}" 2>/dev/null | tail -n 1 | awk '{print $3}')"
+		for ((j = i + 1; j < n; j++)); do
+			[ "${stages[j]}" = "${name}" ] || continue
+			# The stages in between ran too fast to show.
+			while [ "${i}" -lt "${j}" ]; do i=$((i + 1)); began[i]="${now}"; done
+		done
+		text="\n"
+		for ((j = 0; j < n; j++)); do
+			if [ "${j}" -lt "${i}" ]; then
+				text+="$(printf '  %-9s%-14s%s' done "${stages[j]}" "$(menu_time $((began[j + 1] - began[j])))")\n"
+			elif [ "${j}" = "${i}" ]; then
+				text+="$(printf '  %-9s%-14s%s' running "${stages[j]}" "$(menu_time $((now - began[j])))")\n"
+			else
+				text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
 			fi
 		done
-		exec {gfd}>&-
-		wait "${gauge}" 2>/dev/null
+		last="$(tail -n 1 "${log}" 2>/dev/null | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
+		text+="\n  ${last}\n\n  Total: $(menu_time $((now - start))).  To stop: press Esc, or click anywhere."
+		menu_dialog --title " ${MENU_TITLE}: running " \
+			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
+			--cr-wrap --no-collapse --infobox "${text}" $((n + 8)) "${MENU_W}"
+		# dialog turned mouse reporting off when it ended.
+		printf '\033[?1000h\033[?1006h' > /dev/tty
+		# Wait one second. A key or a mouse click ends the wait and asks to stop.
+		if IFS= read -rsn1 -t 1 key < /dev/tty; then
+			while IFS= read -rsn1 -t 0.05 key < /dev/tty; do :; done
+			ask=1
+		fi
 		[ "${ask}" = 1 ] && kill -0 "${pid}" 2>/dev/null || continue
+		ask=0
 		if MENU_TITLE="${MENU_TITLE}: stop?" menu_ask "The run goes on while you decide.\n\nStop it now? What is built so far is kept, and a later run continues from there." \
 			--yes-label "Stop" --no-label "Continue" --defaultno; then
 			MENU_STOPPED=1
@@ -337,14 +283,10 @@ menu_run_bg() {
 			kill -KILL -- "-${pid}" 2>/dev/null
 		fi
 	done
+	printf '\033[?1000l\033[?1006l' > /dev/tty
 	trap 'exit 130' INT
 	MENU_TIME="$(menu_time $((SECONDS - start)))"
 	wait "${pid}"
-	rc=$?
-	# Remember the stages that finished, for the bar of the next run.
-	for ((j = 0; j < i; j++)); do menu_time_set "${stages[j]}" $((began[j + 1] - began[j])); done
-	[ "${rc}" != 0 ] || [ "${MENU_STOPPED}" = 1 ] || menu_time_set "${stages[i]}" $((SECONDS - began[i]))
-	return "${rc}"
 }
 
 # Tell the user how a background run ended. On failure, offer the log.
@@ -405,7 +347,7 @@ menu_result() {
 # once the user confirms. MENU_NOASK=1 runs it without asking.
 # MENU_AGAIN="<target>|<sub>" makes it the command of "Run again".
 # term runs the command in the terminal, for commands that ask questions or
-# draw their own screen. bg runs it behind a progress bar and logs the output
+# draw their own screen. bg runs it behind a progress screen and logs the output
 # under workspace/<board>/logs/.
 menu_go() {
 	local mode="$1" why="$3" rc log rule stages=()
@@ -580,7 +522,7 @@ menu_ask_install() {
 }
 
 # Change the kernel options without leaving the menu. The preparation runs
-# behind the progress bar, the editor takes the whole screen, and the menu
+# behind the progress screen, the editor takes the whole screen, and the menu
 # comes back when it ends. Returns 20 when the user wants to build now.
 menu_config() {
 	local board="$1" variant="$2" log err rc before after
