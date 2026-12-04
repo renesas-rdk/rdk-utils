@@ -2,7 +2,6 @@
 # The 'modules' target builds the out-of-tree kernel modules. Each module has
 # one file, boards/<board>/modules/<name>.sh. The modules build against
 # KERNEL_DIR and install next to the in-tree modules.
-# docs/board-reference.md lists the keys and hooks of a module file.
 
 # Fail unless the kernel tree is built far enough to link modules against it.
 mod_require_kernel() {
