@@ -13,8 +13,19 @@ UBOOT_PATCH_DIR="${BOARD_DIR}/patches/u-boot"
 # Where CONFIG_ENV_SOURCE_FILE="sparrowhawk" finds the environment.
 UBOOT_ENV_FILE=board/renesas/sparrowhawk/sparrowhawk.env
 UBOOT_ARTIFACTS=(flash.bin u-boot.bin u-boot-elf.srec u-boot-initial-env)
-UBOOT_MANAGED_KEY=rcar-utils.managed
-UBOOT_BUILD_MARK=.rcar-utils-uboot-build
+UBOOT_MANAGED_KEY=rdk-utils.managed
+UBOOT_BUILD_MARK=.rdk-utils-uboot-build
+
+# The two marks had the names of rcar-utils before. Rename them in a
+# workspace from that time, so the target still takes it as its own.
+uboot_rename_marks() {
+	if [ "$(git -C "${UBOOT_SRC_DIR}" config --local --get rcar-utils.managed 2>/dev/null)" = true ]; then
+		git -C "${UBOOT_SRC_DIR}" config --local "${UBOOT_MANAGED_KEY}" true &&
+			git -C "${UBOOT_SRC_DIR}" config --local --unset rcar-utils.managed
+	fi
+	[ ! -f "${UBOOT_BUILD_DIR}/.rcar-utils-uboot-build" ] ||
+		mv "${UBOOT_BUILD_DIR}/.rcar-utils-uboot-build" "${UBOOT_BUILD_DIR}/${UBOOT_BUILD_MARK}"
+}
 # In UBOOT_OUTPUT_DIR: what the artifacts there were built from.
 UBOOT_BUILT_STAMP=.u-boot-built
 
@@ -238,6 +249,7 @@ target_uboot() {
 	echo "Source directory: ${UBOOT_SRC_DIR}"
 	echo "Build directory:  ${UBOOT_BUILD_DIR}"
 	echo "Output directory: ${UBOOT_OUTPUT_DIR}"
+	uboot_rename_marks
 	case "${1:-all}" in
 		all)   uboot_build ;;
 		clean) uboot_clean ;;
