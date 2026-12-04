@@ -75,7 +75,7 @@ logic. A record separates its fields with `|`.
 | `DEPLOY_IMAGE` | `1`, the default, deploys `boot/Image` and `DEPLOY_DTBS` |
 | `DEPLOY_DTBS=(...)` | globs under `arch/$ARCH/boot/dts/`, copied to `boot/dtb/<same path>` |
 | `DEPLOY_STRIP` | `1`, the default, strips the debug info from the deployed modules |
-| `INSTALL_EXCLUDE=(...)` | globs of deploy-tree paths, such as `boot/fip-*`, that `install` never copies to the board |
+| `INSTALL_EXCLUDE=(...)` | globs of deploy-tree paths, such as `boot/uEnv.txt`, that `install` never copies to the board |
 
 `board.conf` may also hold data that only the board's `board.sh` or targets use.
 

@@ -3,7 +3,9 @@
 # U-Boot. ipl/build_ipl.sh builds it. board.conf pins TF-A and U-Boot, and
 # their patches are in patches/.
 #   IPL_WORK_DIR       sources, by default workspace/rzv2h-rdk/ipl-work
-#   IPL_OUT_DIR        output, by default workspace/rzv2h-rdk/ipl-out
+#   IPL_OUT_DIR        output, by default workspace/rzv2h-rdk/ipl-out. The IPL
+#                      stays there. You write it to the boot media, so it
+#                      is not part of the deploy tree.
 #   IPL_FEATURES_FILE  multi-OS options file, by default ipl/machine-features.conf
 #   IPL_FEATURES       the options themselves, which override the file
 
@@ -38,17 +40,4 @@ target_ipl() {
 		IPL_HINT_ALL="./build.sh ${BOARD} ipl" \
 		TFA_URL="${TFA_URL}" TFA_REV="${TFA_REV}" UBOOT_URL="${UBOOT_URL}" UBOOT_REV="${UBOOT_REV}" \
 		"${BOARD_DIR}/ipl/build_ipl.sh" "${opts[@]}" ${IPL_BOARDS}
-}
-
-deploy_ipl() {
-	local dest="$1" board out
-	for board in ${IPL_BOARDS}; do
-		out="${IPL_OUT_DIR}/rzv2h-rdk-${board}"
-		if [ -f "${out}/bl2_bp_esd-rzv2h-rdk-${board}.bin" ] && [ -f "${out}/fip-rzv2h-rdk-${board}.bin" ]; then
-			install -m 644 "${out}/bl2_bp_esd-rzv2h-rdk-${board}.bin" \
-				"${out}/fip-rzv2h-rdk-${board}.bin" "${dest}/boot/" || return 1
-		else
-			echo "Skip: IPL ${board}: not built in ${out}" >&2
-		fi
-	done
 }

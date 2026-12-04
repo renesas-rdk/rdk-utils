@@ -91,11 +91,13 @@ board:
 boot/Image
 boot/dtb/renesas/rzv2h-rdk-{ver1,ver101}.dtb
 boot/dtb/renesas/overlays/rzv2h-rdk-*.dtbo
-boot/uEnv.txt                                   template, from boot/uEnv.txt of this directory
-boot/{bl2_bp_esd,fip}-rzv2h-rdk-<ver>.bin       IPL, for flashing only
 usr/lib/modules/<release>/                      in-tree modules, out-of-tree ones in extra/
 deploy-info.txt
 ```
+
+The IPL and `uEnv.txt` are not in the deploy tree. `ipl` leaves the IPL in
+`workspace/rzv2h-rdk/ipl-out/rzv2h-rdk-<ver>/`, and the template for
+`uEnv.txt` is [boot/uEnv.txt](boot/uEnv.txt).
 
 ## On the board
 
@@ -108,11 +110,10 @@ SSHPASS=<password> ./build.sh rzv2h-rdk install <user>@<board-ip> --reboot
 overlays and the modules are there and belong to one build.
 
 `install` replaces `/boot/Image`, the device trees and
-`/usr/lib/modules/<release>`. It never copies the IPL files (`bl2_*`, `fip-*`)
-or `/boot/uEnv.txt`, because `INSTALL_EXCLUDE` in `board.conf` names them. The
-IPL only takes effect once you write it to the boot media, as
-[ipl/README.md](ipl/README.md) describes, and the board keeps its own
-`uEnv.txt`. Copy the template to the board by hand once.
+`/usr/lib/modules/<release>`. It does not touch `/boot/uEnv.txt` or the IPL.
+The board keeps its own `uEnv.txt`. Copy the template
+[boot/uEnv.txt](boot/uEnv.txt) to the board by hand once. You write the IPL
+to the boot media, as [ipl/README.md](ipl/README.md) describes.
 
 The standard build has the same release as the stock kernel, so `install`
 replaces the stock module tree. The preempt-rt build has its own module tree,

@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # hook_verify for the RZ/V2H RDK, sourced by board.sh.
 
-# Checks the device trees of both boards, the overlays U-Boot applies,
-# uEnv.txt and the out-of-tree modules.
+# Checks the device trees of both boards, the overlays U-Boot applies and
+# the out-of-tree modules.
 hook_verify() {
 	local dest="$1" rel="$2" d f m
 
@@ -21,16 +21,6 @@ hook_verify() {
 		[ -f "${dest}/boot/dtb/renesas/overlays/rzv2h-rdk-${f}.dtbo" ] &&
 			verify_ok "overlay rzv2h-rdk-${f}.dtbo" || verify_fail "overlay rzv2h-rdk-${f}.dtbo missing"
 	done
-	# install never copies this template, and the other IPL modes leave the
-	# overlay off, so its setting is reported and is not a failure.
-	if [ ! -f "${dest}/boot/uEnv.txt" ]; then
-		verify_fail "boot/uEnv.txt missing"
-	elif grep -q '^enable_overlay_remoteproc=1' "${dest}/boot/uEnv.txt"; then
-		verify_ok "boot/uEnv.txt template enables the remoteproc overlay"
-	else
-		verify_ok "boot/uEnv.txt template"
-		verify_note "enable_overlay_remoteproc=1 is not set: right for every IPL mode but remoteproc"
-	fi
 	[ -n "${rel}" ] || return 0
 	for m in "${MODULES[@]}"; do
 		[ -f "${dest}/usr/lib/modules/${rel}/extra/${m}.ko" ] &&
