@@ -224,6 +224,27 @@ module_run() {
 	)
 }
 
+# A module that builds from a tarball in vendor/ is left out when the user
+# does not have that tarball. Print the missing file and return 0 in that
+# case. A source that is already extracted needs no tarball.
+module_missing_source() {
+	local name="$1" file="${BOARD_DIR}/modules/$1.sh"
+
+	[ -f "${file}" ] || return 1
+	(
+		MOD_NAME="${name}"
+		mod_defaults
+		# shellcheck disable=SC1090
+		source "${file}" >/dev/null 2>&1 || exit 1
+		[ "${MOD_SRC}" = tar ] || exit 1
+		case "${MOD_URL}" in file://*) ;; *) exit 1 ;; esac
+		[ ! -f "${MOD_URL#file://}" ] || exit 1
+		[ ! -f "${DOWNLOAD_DIR}/$(basename "${MOD_URL}")" ] || exit 1
+		! mod_is_fetched || exit 1
+		echo "${MOD_URL#file://}"
+	)
+}
+
 # Holds the banner of the kernel build that all modules were last built against.
 mod_kernel_stamp() { echo "${KERNEL_MODULES_OUTPUT_DIR}/.ext-modules-$1"; }
 
@@ -233,7 +254,7 @@ depmod_bin() {
 
 # modules <sub> [module...]
 target_modules() {
-	local sub="${1:-all}" names=() name rel="" failed=0 dm every=0
+	local sub="${1:-all}" names=() name rel="" failed=0 dm every=0 miss skipped=""
 	local -A result=()
 	shift || true
 
@@ -263,7 +284,11 @@ target_modules() {
 	for name in "${names[@]}"; do
 		echo
 		banner "${name}: ${sub}"
-		if module_run "${name}" "${sub}" "${rel}"; then
+		if [ "${sub}" = install ] && miss="$(module_missing_source "${name}")"; then
+			echo "Skip: ${name}: ${miss#"${RDK_ROOT}/"} not found"
+			result[${name}]="SKIPPED, no vendor tarball"
+			skipped+="${skipped:+, }${name}"
+		elif module_run "${name}" "${sub}" "${rel}"; then
 			result[${name}]=OK
 		else
 			result[${name}]=FAILED
@@ -283,5 +308,7 @@ target_modules() {
 	echo
 	banner "Summary (modules ${sub})"
 	for name in "${names[@]}"; do printf '  %-12s %s\n' "${name}" "${result[${name}]}"; done
+	[ -z "${skipped}" ] ||
+		note_important "This build leaves out ${skipped}, because the vendor tarball is missing. A board that gets this build loses what those modules drive. ${BOARD_DIR#"${RDK_ROOT}/"}/vendor/README.md says where to get the tarball."
 	return "${failed}"
 }

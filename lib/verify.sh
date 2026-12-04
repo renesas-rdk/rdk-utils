@@ -2,13 +2,14 @@
 # The 'verify' target checks, without a board, that DEPLOY_DIR holds a
 # consistent build for the requested variant. A board adds its own checks in
 # hook_verify <deploy_dir> <release> <want_rt> in board.sh. They report with
-# verify_ok, verify_fail, verify_note, verify_section and verify_kernel_image.
+# verify_ok, verify_fail, verify_skip, verify_note, verify_section and verify_kernel_image.
 
 VERIFY_PASS=0
 VERIFY_FAIL=0
 
 verify_ok()      { echo "  ok    $*"; VERIFY_PASS=$((VERIFY_PASS + 1)); }
 verify_fail()    { echo "  FAIL  $*"; VERIFY_FAIL=$((VERIFY_FAIL + 1)); }
+verify_skip()    { echo "  skip  $*"; }
 verify_note()    { echo "        $*"; }
 verify_section() { echo; echo "$*"; }
 

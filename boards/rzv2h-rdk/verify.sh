@@ -38,7 +38,12 @@ hook_verify() {
 	fi
 	[ -n "${rel}" ] || return 0
 	for m in "${MODULES[@]}"; do
-		[ -f "${dest}/usr/lib/modules/${rel}/extra/${m}.ko" ] &&
-			verify_ok "extra/${m}.ko" || verify_fail "extra/${m}.ko not built (./build.sh ${BOARD} modules)"
+		if [ -f "${dest}/usr/lib/modules/${rel}/extra/${m}.ko" ]; then
+			verify_ok "extra/${m}.ko"
+		elif module_missing_source "${m}" >/dev/null; then
+			verify_skip "extra/${m}.ko is not in this build, because the vendor tarball is missing"
+		else
+			verify_fail "extra/${m}.ko not built (./build.sh ${BOARD} modules)"
+		fi
 	done
 }

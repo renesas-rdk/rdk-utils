@@ -92,12 +92,13 @@ are not in git.
    [vendor/README.md](../../boards/rzv2h-rdk/vendor/README.md) describes.
 2. Put both in `boards/rzv2h-rdk/vendor/`.
 
-Without the tarballs:
+Without the tarballs, the build leaves those two modules out:
 
-- Those two modules fail, and `all` stops after `modules`.
-- `./build.sh rzv2h-rdk deploy` still collects the kernel and the other
-  modules.
-- `verify` reports the two missing modules, and `install` refuses that tree.
+- `modules` prints `Skip: <module>: ... not found` for each, and the build
+  goes on. It ends with a line `Important: ...` that names them.
+- `verify` prints `skip` for the two modules and does not fail.
+- `install` copies the build. The board then has no GPU driver and no video
+  codec driver, because `install` replaces the whole module tree.
 
 ### Host packages
 

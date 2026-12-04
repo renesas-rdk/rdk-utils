@@ -147,7 +147,9 @@ The deploy tree holds one build. A deploy of another variant replaces it.
 ```
 
 `verify` checks the deploy tree on this PC. It needs no board. It prints one
-line per check, marked `ok` or `FAIL`, and a result line.
+line per check, marked `ok` or `FAIL`, and a result line. `skip` marks a
+part that the build left out on purpose, such as a module without its
+vendor tarball.
 
 Every board gets these checks:
 
