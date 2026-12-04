@@ -378,8 +378,14 @@ menu_result() {
 		MENU_TITLE="${MENU_TITLE}: finished" menu_msg "${text}"
 		return 0
 	fi
-	# Show the error in full. Without an error line, show the end of the log.
-	why="$(grep -a -E '^Error:|^ERROR:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
+	# Show the error in full. An error of this tool may go on in indented lines,
+	# which are joined here. 'all' adds an error of its own after the one of the
+	# target, so the last two show. Without an error line, show the end of the log.
+	why="$(awk '/^Error:/ { prev = blk; blk = $0; on = 1; next }
+		on && /^[ \t]+[^ \t]/ { sub(/^[ \t]+/, ""); blk = blk " " $0; next }
+		{ on = 0 }
+		END { if (prev != "") print prev "\n"; print blk }' "${log}" | tr -cd '[:print:]\n')"
+	[ -n "${why}" ] || why="$(grep -a -E '^ERROR:|: error:|\*\*\* ' "${log}" | tail -n 2 | tr -cd '[:print:]\n')"
 	[ -n "${why}" ] || why="$(tail -n 6 "${log}" | tr -cd '[:print:]\n')"
 	why="${why//"${RDK_ROOT}/"/}"
 	why="${why//\\/\\\\}"
