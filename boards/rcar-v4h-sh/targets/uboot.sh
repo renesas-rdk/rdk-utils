@@ -4,7 +4,7 @@
 # target only builds and writes nothing to the board.
 #
 # This target owns UBOOT_SRC_DIR. It uses only a new or empty directory, or a
-# clone it marked as its own. A build checks out UBOOT_SRCREV and applies the
+# clone it marked as its own, and refuses a clone from somewhere else. A build checks out UBOOT_SRCREV and applies the
 # patches, unless the tree was changed since the last time it did that. A
 # changed tree is built as it is, with a note. Only 'uboot fetch' goes back to
 # a clean checkout. A build with nothing changed since the last one is skipped.
@@ -20,26 +20,6 @@ UBOOT_BUILT_STAMP=.u-boot-built
 
 uboot_make() {
 	make -C "${UBOOT_SRC_DIR}" O="${UBOOT_BUILD_DIR}" ARCH=arm CROSS_COMPILE="${CROSS_COMPILE}" "$@"
-}
-
-is_inside() { case "$1/" in "$2/"*) return 0 ;; esac; return 1; }
-
-# The three directories are emptied or reset, so refuse dangerous or
-# overlapping ones.
-uboot_check_dirs() {
-	local d bad name
-	for name in UBOOT_SRC_DIR UBOOT_BUILD_DIR UBOOT_OUTPUT_DIR; do
-		d="${!name}"
-		for bad in / "$(abspath "${HOME:-/}")" "${WORKSPACE_DIR}" "${BOARD_DIR}" "${RDK_ROOT}"; do
-			[ "${d}" != "${bad}" ] || die "${name}=${d} is not allowed (/, \$HOME, WORKSPACE_DIR, the repository)"
-		done
-	done
-	for name in "UBOOT_SRC_DIR UBOOT_BUILD_DIR" "UBOOT_SRC_DIR UBOOT_OUTPUT_DIR" "UBOOT_BUILD_DIR UBOOT_OUTPUT_DIR"; do
-		set -- ${name}
-		if is_inside "${!1}" "${!2}" || is_inside "${!2}" "${!1}"; then
-			die "$1 and $2 must be separate directories (${!1}, ${!2})"
-		fi
-	done
 }
 
 # Report every missing build dependency at once.
@@ -77,7 +57,7 @@ uboot_src_state() {
 
 uboot_require_managed() {
 	[ "$(uboot_src_state)" = managed ] ||
-		die "${UBOOT_SRC_DIR} is not a U-Boot clone made by this target, which may reset it; move that directory away, or point UBOOT_SRC_DIR to a new or empty directory"
+		die "${UBOOT_SRC_DIR} is not a U-Boot clone made by this target, which may reset it. Move that directory away."
 }
 
 # The state of the work tree as one hash: HEAD and every file that git does
@@ -255,7 +235,6 @@ uboot_clean() {
 }
 
 target_uboot() {
-	uboot_check_dirs
 	echo "Source directory: ${UBOOT_SRC_DIR}"
 	echo "Build directory:  ${UBOOT_BUILD_DIR}"
 	echo "Output directory: ${UBOOT_OUTPUT_DIR}"

@@ -43,6 +43,9 @@ rz_ipl_important() {
 		note_important "This build is for the CA55 at 1.8GHz. Its device trees and its IPL belong together. Write this IPL to the board before you boot this kernel."
 }
 
+# Where the ipl target leaves the IPL of each board version.
+IPL_OUT_DIR="${WORKSPACE_DIR}/ipl-out"
+
 # The IPL and uEnv.txt are not part of the deploy tree. The IPL goes to the
 # boot media, and the board keeps its own uEnv.txt. boot/uEnv.txt in this
 # directory is a template for it.

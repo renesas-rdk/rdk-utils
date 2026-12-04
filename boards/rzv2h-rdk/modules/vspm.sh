@@ -8,5 +8,5 @@ MOD_BUILD_DIR=vspm-module/files/vspm/drv
 # after this one. Module.symvers goes to the kernel tree for the same reason.
 MOD_MAKE_INSTALL=1
 MOD_EXPORT_SYMVERS=1
-export INCSHARED="${INCSHARED:-${EXT_MODULES_SRC_DIR}/staging/include}"
+export INCSHARED="${EXT_MODULES_SRC_DIR}/staging/include"
 mkdir -p "${INCSHARED}"

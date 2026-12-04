@@ -30,8 +30,8 @@ Options:
 
 Every target: kernel, modules, boot, deploy, all, clean, verify, install. Run
 './build.sh help <board>' for the targets, sub-commands and variants of a board.
-Any variable of board.conf or of the path layout (WORKSPACE_DIR, KERNEL_DIR,
-KERNEL_REV, ...) can be overridden from the environment.
+Sources and output are in workspace/<board>/. WORKSPACE_ROOT=<dir> puts all
+workspaces somewhere else, on a faster disk for example.
 
 Boards:
 $(cmd_list)
@@ -76,10 +76,9 @@ EOF
 	cat <<EOF
 
 Kernel: ${KERNEL_URL}
-        branch ${KERNEL_BRANCH:-none}, commit ${KERNEL_REV:-branch tip}
-Paths:  WORKSPACE_DIR=${WORKSPACE_DIR}
-        KERNEL_DIR=${KERNEL_DIR}
-        KERNEL_MODULES_OUTPUT_DIR=${KERNEL_MODULES_OUTPUT_DIR}
-        DEPLOY_DIR=${DEPLOY_DIR}
+        branch ${KERNEL_BRANCH:-none}, commit ${KERNEL_REV}
+Paths:  workspace  ${WORKSPACE_DIR}
+        kernel     ${KERNEL_DIR}
+        deploy     ${DEPLOY_DIR}
 EOF
 }

@@ -44,11 +44,12 @@ rec_field() {
 	echo "${f[$(($2 - 1))]:-}"
 }
 
-# Load board <name>. Read board.conf, put the environment on top because an
-# exported variable always wins, set the shared path layout, then source
-# boards/<name>/board.sh.
+# Load board <name>. Read board.conf, take the board options from the
+# environment, set the path layout, then source boards/<name>/board.sh.
+# Everything else in board.conf is fixed. The paths are fixed below
+# WORKSPACE_ROOT, which is the one path the environment may set.
 board_load() {
-	local name="$1" v
+	local name="$1" v o
 	local -A env_saved=()
 
 	board_exists "${name}" || die "unknown board '${name}'. Boards: $(board_names | tr '\n' ' ')"
@@ -71,19 +72,21 @@ board_load() {
 
 	# shellcheck disable=SC1090,SC1091
 	source "${BOARD_DIR}/board.conf" || die "cannot read ${BOARD_DIR}/board.conf"
-	for v in "${!env_saved[@]}"; do
-		[ "${!v-}" = "${env_saved[${v}]}" ] || printf -v "${v}" '%s' "${env_saved[${v}]}"
+	# An option of OPTIONS comes from the environment, where the menu puts it.
+	for o in "${OPTIONS[@]}"; do
+		v="$(rec_field "${o}" 1)"
+		[ -z "${env_saved[${v}]+x}" ] || printf -v "${v}" '%s' "${env_saved[${v}]}"
 	done
 
 	[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=("${ALL_TARGETS[@]}")
 
 	WORKSPACE_ROOT="$(abspath "${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}")"
-	WORKSPACE_DIR="$(abspath "${WORKSPACE_DIR:-${WORKSPACE_ROOT}/${BOARD}}")"
-	KERNEL_DIR="$(abspath "${KERNEL_DIR:-${WORKSPACE_DIR}/linux}")"
-	KERNEL_MODULES_OUTPUT_DIR="$(abspath "${KERNEL_MODULES_OUTPUT_DIR:-${WORKSPACE_DIR}/kernel-modules}")"
-	EXT_MODULES_SRC_DIR="$(abspath "${EXT_MODULES_SRC_DIR:-${WORKSPACE_DIR}/ext-modules}")"
-	DOWNLOAD_DIR="$(abspath "${DOWNLOAD_DIR:-${WORKSPACE_DIR}/downloads}")"
-	DEPLOY_DIR="$(abspath "${DEPLOY_DIR:-${WORKSPACE_DIR}/deploy}")"
+	WORKSPACE_DIR="${WORKSPACE_ROOT}/${BOARD}"
+	KERNEL_DIR="${WORKSPACE_DIR}/linux"
+	KERNEL_MODULES_OUTPUT_DIR="${WORKSPACE_DIR}/kernel-modules"
+	EXT_MODULES_SRC_DIR="${WORKSPACE_DIR}/ext-modules"
+	DOWNLOAD_DIR="${WORKSPACE_DIR}/downloads"
+	DEPLOY_DIR="${WORKSPACE_DIR}/deploy"
 	export ARCH CROSS_COMPILE BOARD BOARD_DIR RDK_ROOT WORKSPACE_ROOT WORKSPACE_DIR \
 		KERNEL_DIR KERNEL_MODULES_OUTPUT_DIR EXT_MODULES_SRC_DIR DOWNLOAD_DIR \
 		DEPLOY_DIR GIT_SHALLOW

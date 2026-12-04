@@ -1,11 +1,9 @@
 # shellcheck shell=bash
 # mali_kbase.ko is the Mali-G31 GPU driver. It builds from the proprietary
-# Renesas Mali DDK tarball that vendor/README.md describes. MALI_DDK_TAR=<path>
-# uses another copy.
-MALI_DDK_TAR="${MALI_DDK_TAR:-${BOARD_DIR}/vendor/mali-g31_km_v1.3.0.tar.gz}"
+# Renesas Mali DDK tarball that vendor/README.md describes.
 MOD_SRC=tar
-MOD_URL="${MALI_DDK_URL:-file://${MALI_DDK_TAR}}"
-MOD_SHA256="${MALI_DDK_SHA256:-30d9625e33ab4a52ab9c995bf0e218d65cc909c320bf85c0e60f3572962fb389}"
+MOD_URL="file://${BOARD_DIR}/vendor/mali-g31_km_v1.3.0.tar.gz"
+MOD_SHA256=30d9625e33ab4a52ab9c995bf0e218d65cc909c320bf85c0e60f3572962fb389
 MOD_BUILD_DIR=mali_km/drivers/gpu/arm/midgard
 # The patches of meta-rz-graphics apply to a deep path inside the tarball.
 MOD_PATCH_ROOT="${MOD_BUILD_DIR}"

@@ -165,32 +165,20 @@ git_is_fetched_commit() {
 		[ -n "$(git -C "$1" for-each-ref --count=1 --contains "$2" refs/remotes refs/tags 2>/dev/null)" ]
 }
 
-# Make <dir> a checkout of <url> at <rev>, or at the tip of <branch> if <rev>
-# is empty. Clone it if it is missing. The user's work is never thrown away.
-# Changed files and commits on top of <rev> are built as they are, with a
-# note. Work that is not based on <rev> stops the build. <pinvar> is the name
-# of the variable that holds <rev>, for the messages.
+# Make <dir> a checkout of <url> at the commit <rev>. Clone it if it is
+# missing. The user's work is never thrown away. Changed files and commits on
+# top of <rev> are built as they are, with a note. Work that is not based on
+# <rev> stops the build.
 git_ensure_rev() {
-	local dir="$1" url="$2" branch="$3" rev="$4" label="$5" pinvar="${6:-KERNEL_REV}" have origin last
+	local dir="$1" url="$2" rev="$3" label="$4" have origin last
 
+	[ -n "${url}" ] && [ -n "${rev}" ] || { echo "Error: ${label} has no URL or no pinned commit in board.conf" >&2; return 1; }
 	if [ ! -d "${dir}/.git" ]; then
 		if [ -e "${dir}" ] && [ -n "$(ls -A "${dir}" 2>/dev/null)" ]; then
-			echo "Error: ${dir} exists but is not a git clone; remove it or point the" >&2
-			echo "       matching *_DIR variable somewhere else." >&2
+			echo "Error: ${dir} exists but is not a git clone. Remove it." >&2
 			return 1
 		fi
-		[ -n "${url}" ] || { echo "Error: no URL to clone ${label} from" >&2; return 1; }
 		mkdir -p "$(dirname "${dir}")" || return 1
-		if [ -z "${rev}" ]; then
-			[ -n "${branch}" ] || { echo "Error: neither a commit nor a branch to clone ${label} at" >&2; return 1; }
-			echo "Cloning ${label}: ${url} (branch ${branch})"
-			if [ "${GIT_SHALLOW:-1}" = 1 ]; then
-				git clone -q --depth 1 --single-branch --branch "${branch}" "${url}" "${dir}"
-			else
-				git clone -q --branch "${branch}" "${url}" "${dir}"
-			fi
-			return
-		fi
 		echo "Cloning ${label}: ${url} at ${rev}"
 		if [ "${GIT_SHALLOW:-1}" = 1 ]; then
 			git init -q "${dir}" && git -C "${dir}" remote add origin "${url}" || return 1
@@ -199,12 +187,9 @@ git_ensure_rev() {
 		fi
 	fi
 
-	# Pinning nothing means building the tree as it is, so never pull or reset.
-	[ -n "${rev}" ] || { git_unshallow "${dir}"; return; }
-
 	# The URL changed since the clone, for example when a fork moved. Repoint origin.
 	origin="$(git -C "${dir}" remote get-url origin 2>/dev/null)"
-	if [ -n "${url}" ] && [ "${origin}" != "${url}" ]; then
+	if [ "${origin}" != "${url}" ]; then
 		echo "${label}: origin was ${origin:-unset}, repointing to ${url}"
 		# set-url keeps the branches already fetched from the old URL.
 		git -C "${dir}" remote set-url origin "${url}" 2>/dev/null ||
@@ -234,15 +219,13 @@ git_ensure_rev() {
 		  { [ -z "${last}" ] && ! git_is_fetched_commit "${dir}" "${have}"; }; }; then
 		echo "Error: ${label} in ${dir} is at ${have}," >&2
 		echo "       which is your own commit and is not based on the pinned ${rev}." >&2
-		echo "       Nothing was changed. Either rebase your commits onto the pinned commit, or" >&2
-		echo "       build the tree as it is with an empty pin, as in ${pinvar}= ./build.sh ..." >&2
+		echo "       Nothing was changed. Rebase your commits onto the pinned commit." >&2
 		return 1
 	fi
 	if [ -n "${have}" ] && git_is_dirty "${dir}"; then
 		echo "Error: ${label} in ${dir} has local changes and is at" >&2
 		echo "       ${have}, not at the pinned ${rev}." >&2
-		echo "       Nothing was changed. Either commit or stash your changes, or build" >&2
-		echo "       the tree as it is with an empty pin, as in ${pinvar}= ./build.sh ..." >&2
+		echo "       Nothing was changed. Stash your changes, build, and apply them again." >&2
 		return 1
 	fi
 	git_fetch_rev "${dir}" "${rev}" || return 1

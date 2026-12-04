@@ -11,8 +11,7 @@
 #   IPL_FEATURES_FILE  multi-OS options file, by default ipl/machine-features.conf
 #   IPL_FEATURES       the options themselves, which override the mode
 
-IPL_WORK_DIR="$(abspath "${IPL_WORK_DIR:-${WORKSPACE_DIR}/ipl-work}")"
-IPL_OUT_DIR="$(abspath "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}")"
+IPL_WORK_DIR="${WORKSPACE_DIR}/ipl-work"
 
 # all checks out, patches and builds. A source tree with local changes is
 # built as it is, and the run says so.

@@ -28,7 +28,7 @@ hook_verify() {
 		! fdtget -l "${f}" /opp-table-0 2>/dev/null | grep -qx 'opp-1800000000' || fast=1
 		[ "${fast}" = 0 ] && verify_ok "device trees have the CA55 OPPs for 1.7GHz" ||
 			verify_ok "device trees have the CA55 OPPs for 1.8GHz (IPL mode ca55-1.8ghz)"
-		for ipl in "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}"/rzv2h-rdk-*/features.txt; do
+		for ipl in "${IPL_OUT_DIR}"/rzv2h-rdk-*/features.txt; do
 			[ -f "${ipl}" ] || continue
 			d="$(basename "$(dirname "${ipl}")")"
 			case " $(cat "${ipl}") " in *" RZ_CA55_CPU_CLOCKUP "*) m=1 ;; *) m=0 ;; esac

@@ -34,17 +34,16 @@ hook_kernel_installed() {
 # uEnv.txt is not part of the deploy tree, because the board keeps its own.
 # boot/uEnv.txt in this directory is a template for it.
 
-# The boot chain directories. They are under WORKSPACE_DIR unless the
-# environment sets them.
-TFA_SRC_DIR="$(abspath "${TFA_SRC_DIR:-${WORKSPACE_DIR}/arm-trusted-firmware}")"
-TFA_OUTPUT_DIR="$(abspath "${TFA_OUTPUT_DIR:-${TFA_SRC_DIR}/release}")"
-UBOOT_SRC_DIR="$(abspath "${UBOOT_SRC_DIR:-${WORKSPACE_DIR}/u-boot}")"
-UBOOT_BUILD_DIR="$(abspath "${UBOOT_BUILD_DIR:-${WORKSPACE_DIR}/u-boot-build}")"
-UBOOT_OUTPUT_DIR="$(abspath "${UBOOT_OUTPUT_DIR:-${WORKSPACE_DIR}/u-boot-release}")"
-INITRAMFS_SRC_DIR="$(abspath "${INITRAMFS_SRC_DIR:-${WORKSPACE_DIR}/initramfs}")"
-INITRAMFS_OUTPUT_DIR="$(abspath "${INITRAMFS_OUTPUT_DIR:-${INITRAMFS_SRC_DIR}}")"
-FIT_OUTPUT_DIR="$(abspath "${FIT_OUTPUT_DIR:-${WORKSPACE_DIR}/fitimage}")"
-IPL_OUTPUT_DIR="$(abspath "${IPL_OUTPUT_DIR:-${WORKSPACE_DIR}/ipl-burning}")"
+# The boot chain directories.
+TFA_SRC_DIR="${WORKSPACE_DIR}/arm-trusted-firmware"
+TFA_OUTPUT_DIR="${TFA_SRC_DIR}/release"
+UBOOT_SRC_DIR="${WORKSPACE_DIR}/u-boot"
+UBOOT_BUILD_DIR="${WORKSPACE_DIR}/u-boot-build"
+UBOOT_OUTPUT_DIR="${WORKSPACE_DIR}/u-boot-release"
+INITRAMFS_SRC_DIR="${WORKSPACE_DIR}/initramfs"
+INITRAMFS_OUTPUT_DIR="${INITRAMFS_SRC_DIR}"
+FIT_OUTPUT_DIR="${WORKSPACE_DIR}/fitimage"
+IPL_OUTPUT_DIR="${WORKSPACE_DIR}/ipl-burning"
 INITRAMFS_NAME=uInitramfs.cpio.gz
 # The module the initramfs carries, in the kernel tree. CONFIG_PCIE_DW_HOST is
 # built in, so this is the only one needed.

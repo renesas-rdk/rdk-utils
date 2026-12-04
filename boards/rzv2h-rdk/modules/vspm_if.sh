@@ -9,5 +9,5 @@ MOD_BUILD_DIR=vspm_if-module/files/vspm_if/drv
 MOD_MAKE_INSTALL=1
 MOD_EXPORT_SYMVERS=1
 MOD_DEPENDS=(vspm)
-export INCSHARED="${INCSHARED:-${EXT_MODULES_SRC_DIR}/staging/include}"
+export INCSHARED="${EXT_MODULES_SRC_DIR}/staging/include"
 mkdir -p "${INCSHARED}"

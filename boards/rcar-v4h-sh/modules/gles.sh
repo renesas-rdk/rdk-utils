@@ -4,7 +4,7 @@
 # Released as a tarball, not a git repository, so the source is pinned by its
 # sha256sum. Both tarballs come from one rcar-gfx revision, because the module
 # and the firmware must match.
-GLES_REVISION="${GLES_REVISION:-a1c4f4a0ca8516c9475c80e9657f617d100c94b2}"
+GLES_REVISION="a1c4f4a0ca8516c9475c80e9657f617d100c94b2"
 MOD_SRC=tar
 MOD_URL="https://github.com/rcar-community/rcar-gfx/raw/${GLES_REVISION}/gfxdrv/GSX_KM_V4H_SparrowHawk.tar.bz2"
 MOD_SHA256=92a2be149a900f06b94aecc12e4ec768eec2a231c31c0f5719245d4cc75fedf2

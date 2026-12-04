@@ -7,7 +7,7 @@ MOD_INSTALL_DIR=updates
 
 # The size cmemdrv reserves, written as "options cmemdrv bsize=...". Use
 # 0x1f000000 when RGID_ON=1.
-CMEM_BSIZE="${CMEM_BSIZE:-0x20000000}"
+CMEM_BSIZE="0x20000000"
 
 mod_install_extra() {
 	local dest="$1"

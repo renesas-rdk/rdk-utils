@@ -61,11 +61,6 @@ kernel_patches_apply() {
 	st="$(kernel_patch_state)"
 	declare -F hook_kernel_patches >/dev/null || return 0
 	list="$(hook_kernel_patches)" || die "hook_kernel_patches failed"
-	if [ -n "${list}" ] && [ -z "${KERNEL_REV}" ]; then
-		echo "Kernel patches not applied, because KERNEL_REV is empty and the tree builds as it is:"
-		printf '  %s\n' ${list}
-		list=""
-	fi
 	for p in ${list}; do
 		[ -f "${p}" ] || die "kernel patch ${p} not found"
 		git -C "${KERNEL_DIR}" apply --check "${p}" 2>/dev/null ||
@@ -84,8 +79,7 @@ kernel_patches_apply() {
 
 kernel_ensure_src() {
 	! kernel_tree_valid || kernel_patches_unapply
-	git_ensure_rev "${KERNEL_DIR}" "${KERNEL_URL}" "${KERNEL_BRANCH}" "${KERNEL_REV}" \
-		"Linux kernel" || exit 1
+	git_ensure_rev "${KERNEL_DIR}" "${KERNEL_URL}" "${KERNEL_REV}" "Linux kernel" || exit 1
 	kernel_tree_valid || die "${KERNEL_DIR} does not look like a kernel tree (no Makefile or arch/${ARCH})"
 	kernel_patches_apply
 }
