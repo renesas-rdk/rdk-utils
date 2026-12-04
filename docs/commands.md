@@ -1,0 +1,332 @@
+# Command reference
+
+This page lists every command, target and option of `build.sh`. It is the
+same for all boards. Some boards add targets and options; see
+[your board page](boards/README.md).
+
+For step-by-step tasks, start with the [README](../README.md).
+
+## Synopsis
+
+```bash
+./build.sh                                  # menu, on a terminal
+./build.sh list
+./build.sh doctor [<board>] [-y]
+./build.sh help [<board>]
+./build.sh <board> [<target>] [<sub-command>] [args...] [options]
+```
+
+`build.sh` runs from any directory. `<board>` alone means `<board> all`.
+
+`list` prints the boards. `help <board>`, or `<board> help`, prints the
+targets, sub-commands, variants, options, kernel source and paths of that
+board. This page does not repeat that output; it explains what the output
+cannot.
+
+## Global options
+
+Global options go anywhere on the command line.
+
+| Option | Effect |
+|---|---|
+| `--variant <name>` | Selects the kernel variant, see [Kernel variants](#kernel-variants). `KERNEL_VARIANT=<name>` in the environment does the same |
+| `-j <n>` | Sets the number of parallel make jobs. `JOBS=<n>` does the same. The default is `nproc` |
+| `-y`, `--yes` | `doctor` installs missing packages without asking |
+| `--menu` | Opens the menu even with arguments |
+| `--no-menu` | Never opens the menu |
+| `-h`, `--help` | Prints the help |
+
+Without a terminal, as in scripts and CI, `build.sh` never opens the menu and
+never prompts.
+
+## doctor
+
+```bash
+./build.sh doctor <board>
+```
+
+`doctor` checks the tools, headers and Python modules that the build needs on
+this PC. Without `<board>`, it checks for every board. It prints one line per
+item, marked `ok`, `MISSING`, `optional` or `LOW`.
+
+- `MISSING` marks a required item. `doctor` then prints the `apt` command
+  that installs all missing packages.
+- On a terminal, `doctor` asks before it runs that command. `-y` runs it
+  without asking. Without a terminal, `doctor` installs nothing.
+- `optional` marks `dialog` (the menu) and `ccache` (faster rebuilds).
+- `LOW` means less than 30 GiB are free for the workspace.
+
+`doctor` returns non-zero while a required item is missing. The required
+items differ per board; see your board page.
+
+## Targets
+
+Every board has these targets.
+
+| Target | Sub-commands (default first) | What it does |
+|---|---|---|
+| `all` | none | Runs `doctor`, then the board's build targets in order, ending with `deploy`. It stops at the first target that fails |
+| `kernel` | `all defconfig menuconfig image dtbs modules install clean distclean reset-src` | Builds the Image, the device trees and the in-tree modules |
+| `modules` | `all build fetch clean` | Builds the out-of-tree modules of the board |
+| `boot` | `all clean` | Runs the board's boot chain targets in order |
+| `deploy` | `all clean` | Collects what is built in `workspace/<board>/deploy/` |
+| `clean` | none | Runs `clean` on every build target. It keeps the sources and the kernel `.config` |
+| `verify` | none | Checks the deploy tree without a board |
+| `install` | none | Copies the deploy tree to a running board over ssh |
+
+Which targets `all` and `boot` run differs per board. `./build.sh help <board>`
+prints the lines `all runs:` and `boot runs:`.
+
+Only one `build.sh` builds in a workspace at a time. `verify` and `install`
+do not take that lock.
+
+A second run rebuilds only what changed and does not fetch again.
+
+### kernel
+
+`all` fetches the source, writes `.config`, builds the Image, the device
+trees and the in-tree modules, and stages the modules in
+`workspace/<board>/kernel-modules/`. The other sub-commands do one part of
+that. These are easy to get wrong:
+
+- `modules` builds the in-tree modules but does not stage them. `all` does.
+- `distclean` removes `.config`. `clean` keeps it.
+- `reset-src` discards changed and new source files in the kernel tree. It
+  keeps `.config` and the build output.
+
+#### Kernel configuration
+
+The tool writes `.config` from the board's defconfig, the board's fragment
+and the fragments of the variant.
+
+- A `.config` that the tool wrote is written again on every build.
+- A `.config` that you changed afterwards, with `menuconfig` or an editor, is
+  kept. The build prints `Keeping the customized .config` and only runs
+  `olddefconfig` on it.
+- `kernel defconfig` is the only command that discards your `.config`.
+- A changed `.config` belongs to the variant it was made for. A build with
+  another variant stops with an error.
+
+### modules
+
+`all` fetches, patches and builds the modules, stages them next to the
+in-tree modules and runs `depmod`. `build` does not stage. Every sub-command
+takes module names: `modules all <name>` handles one module.
+
+`fetch` checks out or extracts the pinned source again and patches it. Your
+changes to that source are lost.
+
+Build the kernel first. The modules link against the kernel build of the same
+variant. The module names differ per board; see your board page.
+
+### deploy
+
+`deploy` removes `workspace/<board>/deploy/` and creates it again from the
+current build. The tree has the layout of the board's root file system:
+
+```
+boot/                        kernel and boot files; the names differ per board
+usr/lib/modules/<release>/   in-tree and out-of-tree modules
+deploy-info.txt              board, variant, release, kernel source, Image banner
+```
+
+- `deploy` takes the kernel and the modules only if they are built for the
+  requested variant.
+- `deploy` prints a line `Skip: ...` for each part that is not built or does
+  not match, and leaves that part out.
+- `deploy` stops with `nothing built to deploy` when there is no kernel and
+  no boot file.
+- `deploy clean` removes the tree.
+
+The deploy tree holds one build. A deploy of another variant replaces it.
+
+### verify
+
+```bash
+./build.sh <board> verify [--variant <name>]
+```
+
+`verify` checks the deploy tree on this PC. It needs no board. It prints one
+line per check, marked `ok` or `FAIL`, and a result line.
+
+Every board gets these checks:
+
+- The tree is for this board and for the requested variant.
+- `boot/Image`, if the board deploys one, is an arm64 kernel of the release,
+  matches the variant, and is the same file as the current kernel build.
+- There is one module tree, `modules.dep` lists every module, and every
+  module is built for the release and the variant.
+
+Each board adds its own checks; see your board page. `verify` returns
+non-zero when a check prints `FAIL`.
+
+Pass the same `--variant` that you built with. Without it, `verify` checks
+for the standard kernel and fails on a PREEMPT_RT tree.
+
+### install
+
+```bash
+./build.sh <board> install <user>@<host> [options]
+```
+
+`install` copies the deploy tree to the root file system of a running board
+over ssh. The user needs `sudo` on the board.
+
+> **Warning:** `install` overwrites the kernel, the device trees and the
+> module tree on the board. `--reboot` restarts the board. If the new kernel
+> does not boot, you need the recovery steps of
+> [your board page](boards/README.md).
+
+What `install` does, in order:
+
+1. Logs in and runs `sudo`. It stops here if either fails.
+2. Runs `verify`. It copies nothing when `verify` fails.
+3. Packs the deploy tree, without `deploy-info.txt`.
+4. Saves on this PC, in `workspace/<board>/backup/<time>/`, every file on the
+   board that it will replace, and the whole `/usr/lib/modules/<release>`.
+   It changes nothing on the board when the backup fails.
+5. Removes `/usr/lib/modules/<release>` on the board, extracts the files,
+   runs `depmod` and compares the checksum of every file.
+6. With `--reboot`: reboots the board, waits for it, and checks what it runs.
+
+| Option | Effect |
+|---|---|
+| `--password <pw>` | The ssh and sudo password. `SSHPASS=<pw>` in the environment does the same and keeps the password out of the process list. With a password, `install` needs `sshpass` on this PC. Without a password, `install` uses your ssh key and passwordless sudo |
+| `--port <n>` | The ssh port. The default is 22 |
+| `--reboot` | Reboots the board after the install or the restore and checks it |
+| `--wait <seconds>` | How long `--reboot` waits for the board. The default is 360 |
+| `--check` | Only tries the login and sudo, and prints the release the board runs |
+| `--dry-run` | Runs `verify`, lists what `install` would copy, and copies nothing. It does not contact the board |
+| `--restore [<time>]` | Copies a backup back instead of installing. Without `<time>` it takes the newest backup |
+
+`install` takes the same `--variant` as the build.
+
+After `--reboot`, `install` prints one line per check:
+
+```
+board back after ~20s
+Linux ubuntu 6.18.20-rzv2h-rdk #11 SMP PREEMPT ... aarch64 GNU/Linux
+  ok    running 6.18.20-rzv2h-rdk
+  ok    it is the installed build (#11 SMP PREEMPT ...)
+```
+
+- `running <release>` compares `uname -r` with the deploy tree.
+- `it is the installed build` compares the build number and date. A `FAIL`
+  here means the board loads its kernel from another place than the root
+  file system that `install` wrote to.
+- `<module> loaded` appears for each module that a file in
+  `usr/lib/modules-load.d/` of the deploy tree names.
+
+`install` does not check the board's ssh host key.
+
+#### Backups and restore
+
+Each install makes one backup directory on this PC:
+
+```
+workspace/<board>/backup/<time>/
+  files.tar.gz    the replaced files and the old module tree, paths relative to /
+  old-files.txt   what files.tar.gz holds
+  new-files.txt   files the install added
+  modules.txt     the module releases the install replaced
+  restore.sh      what --restore runs on the board
+  info.txt        board, host, time, and the kernel the board ran
+  sha256.txt
+```
+
+`--restore` removes the files the install added and the module tree it wrote,
+and extracts `files.tar.gz`. Backups stay until you remove them with `rm -rf`.
+
+Some boards keep files that `install` never writes; see your board page.
+
+## Board targets
+
+Boards add targets for their boot chain, such as `ipl`. A board target has
+its own sub-commands. `./build.sh help <board>` lists them, and your board
+page explains them.
+
+No target writes a boot loader to a board. The board pages say how to do
+that by hand.
+
+## Kernel variants
+
+```bash
+./build.sh <board> --variant preempt-rt
+```
+
+| Variant | Kernel | Release |
+|---|---|---|
+| none (default) | standard | `<version><local version>` |
+| `preempt-rt` | PREEMPT_RT | the standard release plus `-rt` |
+
+- The two releases differ, so the two module trees can sit side by side on
+  the board.
+- Switching the variant writes the kernel configuration again and rebuilds.
+- `modules`, `deploy`, `verify` and `install` take the same `--variant` and
+  refuse a build of the other variant.
+
+## Environment variables
+
+Set a variable in the environment to override the board's `board.conf` or the
+path layout. The environment wins. The lists in `board.conf`, written with
+`( )`, change only in the file.
+
+```bash
+WORKSPACE_DIR=/data/ws ./build.sh <board>                        # sources and output elsewhere
+KERNEL_DIR=~/src/linux KERNEL_REV= ./build.sh <board> kernel     # your own tree, as it is
+GIT_SHALLOW=0 ./build.sh <board>                                 # full git history
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WORKSPACE_ROOT` | `workspace` in the repository | Parent of every board's workspace |
+| `WORKSPACE_DIR` | `$WORKSPACE_ROOT/<board>` | Sources, build output, logs and backups of the board |
+| `KERNEL_DIR` | `$WORKSPACE_DIR/linux` | Kernel source and build |
+| `KERNEL_REV` | the commit pinned in `board.conf` | Empty builds the tree as it is, and never fetches or resets |
+| `EXT_MODULES_SRC_DIR` | `$WORKSPACE_DIR/ext-modules` | Sources of the out-of-tree modules |
+| `KERNEL_MODULES_OUTPUT_DIR` | `$WORKSPACE_DIR/kernel-modules` | Staged modules |
+| `DOWNLOAD_DIR` | `$WORKSPACE_DIR/downloads` | Downloaded files |
+| `DEPLOY_DIR` | `$WORKSPACE_DIR/deploy` | The deploy tree |
+| `JOBS` | `nproc` | Parallel make jobs |
+| `KERNEL_VARIANT` | empty | The kernel variant |
+| `GIT_SHALLOW` | `1` | `1` fetches only the pinned commits. `0` fetches the full history |
+| `USE_CCACHE` | `1` | The build compiles through `ccache` when it is installed. `0` turns that off |
+| `SSHPASS` | empty | The password for `install` |
+
+Boards add their own variables; see your board page and the line
+`Options (environment variables)` of `./build.sh help <board>`.
+
+With `ccache` installed, a build after `clean` or after a change of the
+variant takes most objects from the cache. The first build fills the cache.
+
+## Building your own source changes
+
+You can edit the sources in `workspace/<board>/` and build again. The build
+uses your changes and prints a line `Modified source: ...`. `all` lists those
+lines again at the end.
+
+| Source | Changed files | Your own commits | Back to the pinned source |
+|---|---|---|---|
+| kernel | built | built, if they are on top of the pinned commit | `kernel reset-src` |
+| out-of-tree module from git | built | built, if they are on top of the pinned commit | `modules fetch <name>` |
+| out-of-tree module from a tarball | built, without a `Modified source:` line | not applicable | `modules fetch <name>` |
+
+The build stops, and changes nothing, when your work is not based on the
+pinned commit. That happens when you check out another commit, or when an
+update of this repository moves the pin.
+
+The sources of the boot chain differ per board; see your board page.
+
+## The menu
+
+`./build.sh` without arguments on a terminal opens the menu; the
+[README](../README.md#the-menu) describes it. Every menu entry shows the
+`./build.sh` command it runs before it runs it. The menu keeps the log of
+each run in `workspace/<board>/logs/` and its remembered answers in
+`workspace/.last`.
+
+## Exit status
+
+`build.sh` returns 0 on success, 1 on an error and 2 on a usage error. Every
+error message starts with `Error:`. See
+[troubleshooting](troubleshooting.md).
