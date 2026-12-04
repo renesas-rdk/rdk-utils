@@ -89,6 +89,7 @@ board_load() {
 		DEPLOY_DIR GIT_SHALLOW
 
 	variant_resolve || exit 1
+	ccache_setup
 
 	if [ -f "${BOARD_DIR}/board.sh" ]; then
 		# shellcheck disable=SC1090,SC1091

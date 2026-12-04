@@ -22,6 +22,27 @@ note_important() {
 	[ -z "${RDK_IMPORTANT:-}" ] || echo "$*" >> "${RDK_IMPORTANT}"
 }
 
+# Compile through ccache when it is installed, so a build after 'clean' or
+# after a change of the kernel variant takes most objects from the cache.
+# ccache runs for a compiler that is called through a link to it. Put a
+# directory of such links first in PATH, one link per compiler that is
+# installed. USE_CCACHE=0 turns this off.
+ccache_setup() {
+	local bin dir="${WORKSPACE_ROOT}/.ccache-bin" c
+	[ "${USE_CCACHE:-1}" != 0 ] || return 0
+	bin="$(command -v ccache 2>/dev/null)" || return 0
+	case ":${PATH}:" in *":${dir}:"*) return 0 ;; esac
+	mkdir -p "${dir}" 2>/dev/null || return 0
+	for c in "${CROSS_COMPILE:-}gcc" "${CROSS_COMPILE:-}g++" gcc g++ cc c++; do
+		if command -v "${c}" >/dev/null 2>&1; then
+			ln -sfn "${bin}" "${dir}/${c}"
+		else
+			rm -f "${dir}/${c}"
+		fi
+	done
+	export PATH="${dir}:${PATH}"
+}
+
 banner() {
 	echo '|============================================|'
 	printf '| %-42s |\n' "$*"

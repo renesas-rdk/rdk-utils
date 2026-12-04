@@ -170,6 +170,11 @@ IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl     # board option, see 'help 
 | `DOWNLOAD_DIR` | `$WORKSPACE_DIR/downloads` |
 | `DEPLOY_DIR` | `$WORKSPACE_DIR/deploy` |
 | `JOBS` | `nproc` |
+| `USE_CCACHE` | `1`. The build compiles through `ccache` when it is installed. `0` turns that off |
+
+With `ccache` installed (`sudo apt install ccache`), a build after `clean` or
+after a change of the kernel variant takes most objects from the cache
+instead of compiling them again. The first build fills the cache.
 
 ## Changing the sources
 

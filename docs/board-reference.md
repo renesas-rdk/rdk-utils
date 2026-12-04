@@ -42,6 +42,7 @@ written with `( )` are lists, and they change only in `board.conf`.
 | `DEPLOY_DIR` | `$WORKSPACE_DIR/deploy` |
 | `KERNEL_VARIANT` | empty. `--variant` sets it too |
 | `GIT_SHALLOW` | `1`. `1` fetches only the pinned commit, `0` the full history |
+| `USE_CCACHE` | `1`. `1` compiles through `ccache` when it is installed, `0` never does |
 | `JOBS` | `nproc`. `-j` sets it too |
 
 The tool makes relative paths absolute. It exports all of them to targets and

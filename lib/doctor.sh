@@ -105,6 +105,11 @@ cmd_doctor() {
 	else
 		echo "  optional dialog missing: no interactive menu (sudo apt install dialog)"
 	fi
+	if doctor_has ccache; then
+		echo "  ok       ccache (faster rebuilds)"
+	else
+		echo "  optional ccache missing: a build after 'clean' compiles everything again (sudo apt install ccache)"
+	fi
 
 	mkdir -p "${RDK_ROOT}/workspace" 2>/dev/null
 	avail="$(df -Pk "${WORKSPACE_ROOT:-${RDK_ROOT}/workspace}" 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')"
