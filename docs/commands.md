@@ -45,8 +45,7 @@ never prompts.
 ./build.sh doctor <board>
 ```
 
-`doctor` checks the tools, headers and Python modules that the build needs on
-this PC. Without `<board>`, it checks for every board. It prints one line per
+`doctor` checks the tools and headers that the build needs on this PC. Without `<board>`, it checks for every board. It prints one line per
 item, marked `ok`, `MISSING`, `optional` or `LOW`.
 
 - `MISSING` marks a required item. `doctor` then prints the `apt` command
@@ -66,11 +65,11 @@ Every board has these targets.
 | Target | Sub-commands (default first) | What it does |
 |---|---|---|
 | `all` | none | Runs `doctor`, then the board's build targets in order, ending with `deploy`. It stops at the first target that fails |
-| `kernel` | `all defconfig menuconfig image dtbs modules install clean distclean reset-src` | Builds the Image, the device trees and the in-tree modules |
-| `modules` | `all build fetch clean` | Builds the out-of-tree modules of the board |
-| `boot` | `all clean` | Runs the board's boot chain targets in order |
+| `kernel` | `all menuconfig defconfig clean reset-src` | Builds the Image, the device trees and the in-tree modules |
+| `modules` | `all clean reset-src` | Builds the out-of-tree modules of the board |
+| `boot` | `all clean` | Builds the boot loader files that go to the flash. `all` leaves them out, because a new kernel boots without them |
 | `deploy` | `all clean` | Collects what is built in `workspace/<board>/deploy/` |
-| `clean` | none | Runs `clean` on every build target. It keeps the sources and the kernel `.config` |
+| `clean` | none | Runs `clean` on every build target, those of `boot` too. It keeps the sources and the kernel `.config` |
 | `verify` | none | Checks the deploy tree without a board |
 | `install` | none | Copies the deploy tree to a running board over ssh |
 
@@ -86,11 +85,9 @@ A second run rebuilds only what changed and does not fetch again.
 
 `all` fetches the source, writes `.config`, builds the Image, the device
 trees and the in-tree modules, and stages the modules in
-`workspace/<board>/kernel-modules/`. The other sub-commands do one part of
-that. These are easy to get wrong:
+`workspace/<board>/kernel-modules/`. A second run builds only what changed.
 
-- `modules` builds the in-tree modules but does not stage them. `all` does.
-- `distclean` removes `.config`. `clean` keeps it.
+- `clean` removes the build output and keeps `.config`.
 - `reset-src` discards changed and new source files in the kernel tree. It
   keeps `.config` and the build output.
 
@@ -110,11 +107,11 @@ and the fragments of the variant.
 ### modules
 
 `all` fetches, patches and builds the modules, stages them next to the
-in-tree modules and runs `depmod`. `build` does not stage. Every sub-command
-takes module names: `modules all <name>` handles one module.
+in-tree modules and runs `depmod`. Every sub-command takes module names:
+`modules all <name>` handles one module.
 
-`fetch` checks out or extracts the pinned source again and patches it. Your
-changes to that source are lost.
+`reset-src` checks out or extracts the pinned source again and patches it.
+Your changes to that source are lost.
 
 Build the kernel first. The modules link against the kernel build of the same
 variant. The module names differ per board; see your board page.
@@ -192,11 +189,9 @@ What `install` does, in order:
 | Option | Effect |
 |---|---|
 | `--password <pw>` | The ssh and sudo password. `SSHPASS=<pw>` in the environment does the same and keeps the password out of the process list. With a password, `install` needs `sshpass` on this PC. Without a password, `install` uses your ssh key and passwordless sudo |
-| `--port <n>` | The ssh port. The default is 22 |
 | `--reboot` | Reboots the board after the install or the restore and checks it |
 | `--wait <seconds>` | How long `--reboot` waits for the board. The default is 360 |
 | `--check` | Only tries the login and sudo, and prints the release the board runs |
-| `--dry-run` | Runs `verify`, lists what `install` would copy, and copies nothing. It does not contact the board |
 | `--restore [<time>]` | Copies a backup back instead of installing. Without `<time>` it takes the newest backup |
 
 `install` takes the same `--variant` as the build.
@@ -267,34 +262,40 @@ that by hand.
 
 ## Environment variables
 
-Set a variable in the environment to override the board's `board.conf` or the
-path layout. The environment wins. The lists in `board.conf`, written with
-`( )`, change only in the file.
+`build.sh` reads these variables from the environment, and no others.
 
 ```bash
-WORKSPACE_DIR=/data/ws ./build.sh <board>                        # sources and output elsewhere
-KERNEL_DIR=~/src/linux KERNEL_REV= ./build.sh <board> kernel     # your own tree, as it is
-GIT_SHALLOW=0 ./build.sh <board>                                 # full git history
+WORKSPACE_ROOT=/data/ws ./build.sh <board>      # sources and output on another disk
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `WORKSPACE_ROOT` | `workspace` in the repository | Parent of every board's workspace |
-| `WORKSPACE_DIR` | `$WORKSPACE_ROOT/<board>` | Sources, build output, logs and backups of the board |
-| `KERNEL_DIR` | `$WORKSPACE_DIR/linux` | Kernel source and build |
-| `KERNEL_REV` | the commit pinned in `board.conf` | Empty builds the tree as it is, and never fetches or resets |
-| `EXT_MODULES_SRC_DIR` | `$WORKSPACE_DIR/ext-modules` | Sources of the out-of-tree modules |
-| `KERNEL_MODULES_OUTPUT_DIR` | `$WORKSPACE_DIR/kernel-modules` | Staged modules |
-| `DOWNLOAD_DIR` | `$WORKSPACE_DIR/downloads` | Downloaded files |
-| `DEPLOY_DIR` | `$WORKSPACE_DIR/deploy` | The deploy tree |
 | `JOBS` | `nproc` | Parallel make jobs |
 | `KERNEL_VARIANT` | empty | The kernel variant |
-| `GIT_SHALLOW` | `1` | `1` fetches only the pinned commits. `0` fetches the full history |
 | `USE_CCACHE` | `1` | The build compiles through `ccache` when it is installed. `0` turns that off |
 | `SSHPASS` | empty | The password for `install` |
 
-Boards add their own variables; see your board page and the line
-`Options (environment variables)` of `./build.sh help <board>`.
+A board can add options, which the menu offers under Settings; see your
+board page and the line `Options (environment variables)` of
+`./build.sh help <board>`.
+
+Everything else is fixed. The paths below `workspace/<board>/` are always
+the same:
+
+| Path | What is there |
+|---|---|
+| `linux/` | Kernel source and build |
+| `ext-modules/` | Sources of the out-of-tree modules |
+| `kernel-modules/` | Staged modules |
+| `downloads/` | Downloaded files |
+| `deploy/` | The deploy tree |
+| `logs/`, `backup/` | Logs of the menu, backups of `install` |
+
+The source URLs and the pinned commits are in `boards/<board>/board.conf`.
+To build another commit, change the pin there. The build fetches only the
+pinned commit. For the full history, run `git fetch --unshallow` in the
+source tree.
 
 With `ccache` installed, a build after `clean` or after a change of the
 variant takes most objects from the cache. The first build fills the cache.
@@ -308,8 +309,8 @@ lines again at the end.
 | Source | Changed files | Your own commits | Back to the pinned source |
 |---|---|---|---|
 | kernel | built | built, if they are on top of the pinned commit | `kernel reset-src` |
-| out-of-tree module from git | built | built, if they are on top of the pinned commit | `modules fetch <name>` |
-| out-of-tree module from a tarball | built, without a `Modified source:` line | not applicable | `modules fetch <name>` |
+| out-of-tree module from git | built | built, if they are on top of the pinned commit | `modules reset-src <name>` |
+| out-of-tree module from a tarball | built, without a `Modified source:` line | not applicable | `modules reset-src <name>` |
 
 The build stops, and changes nothing, when your work is not based on the
 pinned commit. That happens when you check out another commit, or when an

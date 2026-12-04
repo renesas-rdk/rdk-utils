@@ -37,6 +37,3 @@ a719268bbab3ce13f078158d3ee9b3e7ad1d86c7c04ab8e8ff776e540ecb0738  uvcs_kernel_pa
 30d9625e33ab4a52ab9c995bf0e218d65cc909c320bf85c0e60f3572962fb389  mali-g31_km_v1.3.0.tar.gz
 SUMS
 ```
-
-Each module file also accepts a path to its tarball in `UVCS_TAR` or
-`MALI_DDK_TAR`.

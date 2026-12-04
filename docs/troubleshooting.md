@@ -14,7 +14,7 @@ and Known issues sections of [your board page](boards/README.md).
 | `checksum mismatch for <file>` | A download is incomplete or changed | Delete the file in `workspace/<board>/downloads/` and build again |
 | `<dir> is configured for variant '<a>', not '<b>'` | The kernel is built for the other variant | Build the kernel with the `--variant` you want first |
 | `the customized .config was generated for variant ...` | You changed `.config` for the other variant | Build with that variant, or discard your options with `kernel defconfig --variant <name>` |
-| `... is at <commit>, ... not based on the pinned ...` | Your commits are not on top of the pinned commit, or an update of this repository moved the pin | Rebase onto the pinned commit. Or go back with `kernel reset-src` or `modules fetch <name>` |
+| `... is at <commit>, ... not based on the pinned ...` | Your commits are not on top of the pinned commit, or an update of this repository moved the pin | Rebase onto the pinned commit. Or go back with `kernel reset-src` or `modules reset-src <name>` |
 | `the kernel patch ... does not apply` | Your change touches the same lines as a patch of the board | Remove your change, or run `kernel reset-src` |
 | `Skip: modules: ... built against an earlier build of this kernel` | You rebuilt the kernel after the modules | `./build.sh <board> modules`, then `deploy` |
 | `verify` prints many `FAIL` lines about the variant or PREEMPT_RT | `verify` ran with another `--variant` than the build | Pass the `--variant` of the build |

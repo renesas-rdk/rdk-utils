@@ -11,7 +11,7 @@ This page states what differs from the [README](../../README.md) and the
 
 | What | Command | Output |
 |---|---|---|
-| Everything | `./build.sh rcar-v4h-sh` | `workspace/rcar-v4h-sh/deploy/`, U-Boot and the IPL package |
+| Kernel, modules, fitImage and the deploy tree | `./build.sh rcar-v4h-sh` | `workspace/rcar-v4h-sh/deploy/` |
 | Kernel `6.18.54-rcarv4h-sh`, device trees, in-tree modules | `./build.sh rcar-v4h-sh kernel` | in the kernel tree |
 | PREEMPT_RT kernel `6.18.54-rcarv4h-sh-rt` | add `--variant preempt-rt` | |
 | Out-of-tree modules | `./build.sh rcar-v4h-sh modules` | staged in `workspace/rcar-v4h-sh/kernel-modules/` |
@@ -35,15 +35,15 @@ Out-of-tree modules, in build order:
 
 | Target | Sub-commands (default first) | Builds | Needed to boot a new kernel |
 |---|---|---|---|
-| `bl31` | `all fetch clean` | TF-A BL31. Every FIT configuration loads it | yes |
-| `initramfs` | `all image busybox clean` | A static busybox with the PCIe driver and its firmware. It mounts a root file system that is not on eMMC or SD | yes |
+| `bl31` | `all clean reset-src` | TF-A BL31. Every FIT configuration loads it | yes |
+| `initramfs` | `all clean` | A static busybox with the PCIe driver and its firmware. It mounts a root file system that is not on eMMC or SD | yes |
 | `fitimage` | `all clean` | `fitImage`: kernel, base device tree, overlays, BL31, initramfs and the boot script | yes |
-| `uboot` | `all fetch clean` | U-Boot `flash.bin` | no |
+| `uboot` | `all clean reset-src` | U-Boot `flash.bin` | no |
 | `ipl` | `all clean` | The package that writes `flash.bin` to the QSPI flash | no |
 
-`all` runs `kernel modules bl31 initramfs fitimage deploy uboot ipl`. The
-deploy tree is ready before `uboot` and `ipl` start, so a failure in those
-two does not hold the kernel back.
+`all` runs `kernel modules bl31 initramfs fitimage deploy`. It leaves out
+`uboot` and `ipl`, because the board boots a new kernel without them. `boot`
+runs those two.
 
 - `fitimage` builds `bl31` and `initramfs` when their output is missing. It
   builds `initramfs` again when the kernel's PCIe module or the init script
@@ -52,20 +52,11 @@ two does not hold the kernel back.
   changed. `uboot clean` forces a build and keeps the source.
 - `ipl` runs `uboot` first.
 
-### Variables
+### Options
 
-This board has no options in the menu. These variables work in the
-environment:
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `CMEM_BSIZE` | `0x20000000` | The size `cmemdrv` reserves |
-| `FIT_ITS` | empty | Your own image tree source instead of the generated one |
-| `BL31_BIN` | empty | A BL31 blob from another build. `fitimage` then does not build BL31 |
-| `INITRAMFS_CPIO` | empty | An initramfs from another build. `fitimage` then does not build it |
-| `TFA_SRC_DIR` | `workspace/rcar-v4h-sh/arm-trusted-firmware` | TF-A source |
-| `UBOOT_SRC_DIR` | `workspace/rcar-v4h-sh/u-boot` | U-Boot source |
-| `IPL_OUTPUT_DIR` | `workspace/rcar-v4h-sh/ipl-burning` | The IPL package |
+This board has no options. The sources of the boot chain are in
+`workspace/rcar-v4h-sh/arm-trusted-firmware/` and
+`workspace/rcar-v4h-sh/u-boot/`.
 
 ### Building your own boot chain changes
 
@@ -74,11 +65,11 @@ plus:
 
 | Source | Changed files | Your own commits | Back to the pinned source |
 |---|---|---|---|
-| TF-A | built | built, if they are on top of the pinned commit | `git checkout` in the source tree |
-| U-Boot | built | built | `uboot fetch` |
+| TF-A | built | built, if they are on top of the pinned commit | `bl31 reset-src` |
+| U-Boot | built | built | `uboot reset-src` |
 
 `uboot` works only in a clone that it made itself. It refuses any other
-directory at `UBOOT_SRC_DIR`.
+directory at `workspace/rcar-v4h-sh/u-boot/`.
 
 ## Before you start
 
@@ -90,6 +81,12 @@ directory at `UBOOT_SRC_DIR`.
 |---|---|
 | `fitimage`, `verify` | `u-boot-tools`, `device-tree-compiler` |
 | `initramfs` | `file` |
+
+`doctor` does not check the packages of `uboot` and `ipl`, because `all` does
+not build them. Each of the two targets names what is missing when it starts.
+
+| Needed for | Ubuntu packages |
+|---|---|
 | `uboot` | `swig`, `srecord`, `python3-dev`, `python3-pyelftools`, `python3-setuptools`, `libgnutls28-dev` |
 | `ipl` | `unzip` |
 
@@ -159,22 +156,6 @@ except:
   boots the one you installed last.
 - After `--reboot`, the check also expects `cmemdrv`, `pvrsrvkm` and
   `uio_pdrv_genirq` to be loaded.
-
-`install --dry-run` lists the files:
-
-```
-119 files, 76M; modules: 6.18.54-rcarv4h-sh-rt
-  boot/fitImage
-  boot/r8a779g3-sparrow-hawk.dtb
-  boot/r8a779g3-sparrow-hawk-camera-j1-imx219.dtbo
-  ...
-  usr/lib/firmware/rcar_gen4_pcie.bin
-  usr/lib/firmware/rgx.fw.30.3.408.101
-  usr/lib/modules-load.d/cmemdrv.conf
-  ...
-  usr/lib/modules/...: 93 files
-Dry run: nothing was copied.
-```
 
 Never installed this way:
 

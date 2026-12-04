@@ -19,7 +19,7 @@ This page states what differs from the [README](../../README.md) and the
 
 | What | Command | Output |
 |---|---|---|
-| Everything | `./build.sh rzv2h-rdk` | `workspace/rzv2h-rdk/deploy/` and the IPL |
+| Kernel, modules and the deploy tree | `./build.sh rzv2h-rdk` | `workspace/rzv2h-rdk/deploy/` |
 | Kernel `6.18.20-rzv2h-rdk`, device trees, in-tree modules | `./build.sh rzv2h-rdk kernel` | in the kernel tree |
 | PREEMPT_RT kernel `6.18.20-rzv2h-rdk-rt` | add `--variant preempt-rt` | |
 | Out-of-tree modules | `./build.sh rzv2h-rdk modules` | staged in `workspace/rzv2h-rdk/kernel-modules/` |
@@ -27,7 +27,8 @@ This page states what differs from the [README](../../README.md) and the
 | IPL: BL2 and FIP (TF-A BL31 and U-Boot) | `./build.sh rzv2h-rdk ipl` | `workspace/rzv2h-rdk/ipl-out/rzv2h-rdk-<ver>/` |
 | IPL for both versions | `IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl` | |
 
-`all` runs `kernel modules boot deploy`. `boot` runs `ipl`.
+`all` runs `kernel modules deploy`. `boot` runs `ipl`, which `all` leaves
+out.
 
 Out-of-tree modules, in build order:
 
@@ -89,8 +90,7 @@ are not in git.
 
 1. Download the tarballs as
    [vendor/README.md](../../boards/rzv2h-rdk/vendor/README.md) describes.
-2. Put both in `boards/rzv2h-rdk/vendor/`. `MALI_DDK_TAR=<path>` and
-   `UVCS_TAR=<path>` point at copies elsewhere.
+2. Put both in `boards/rzv2h-rdk/vendor/`.
 
 Without the tarballs:
 

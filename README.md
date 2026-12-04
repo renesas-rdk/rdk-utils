@@ -24,7 +24,7 @@ per board.
 
 ```bash
 ./build.sh doctor <board>       # lists missing tools, then asks before installing them
-./build.sh <board>              # everything: kernel, modules, boot chain, deploy
+./build.sh <board>              # kernel, modules, deploy
 ./build.sh <board> verify       # check the result on this PC
 ./build.sh <board> install <user>@<board-ip> --reboot     # copy it to the board
 ```
@@ -70,8 +70,8 @@ you are new to the repository.
 
 - Each task explains what it does, shows the matching `./build.sh` command,
   and asks before running.
-- Builds show each step with its duration and a progress bar (estimated from
-  the last run). Press Esc or click to cancel.
+- Builds show each step with its state and duration, and the last line of
+  the log. Press Esc or click to cancel.
 - **Run again** repeats the last build command immediately.
 - **Put the build on a board** asks for `<user>@<ip>` and a password, then
   checks login and sudo before copying anything.
@@ -134,7 +134,7 @@ sources and your kernel configuration.
 - Some boards differ here; see the install section of your board page.
 
 > **Warning:** The next steps overwrite the kernel, the device trees and the
-> module tree on the board, and step 3 reboots it. If the new kernel does
+> module tree on the board, and step 2 reboots it. If the new kernel does
 > not boot, `--restore` cannot reach the board. Read the Recovery section of
 > your board page first:
 > [rzv2h-rdk](docs/boards/rzv2h-rdk.md#recovery),
@@ -151,13 +151,7 @@ sources and your kernel configuration.
    Login and sudo on <user>@<board-ip> work.
    ```
 
-2. List what would be copied. This copies nothing:
-
-   ```bash
-   ./build.sh <board> install <user>@<board-ip> --dry-run
-   ```
-
-3. Install and reboot:
+2. Install and reboot:
 
    ```bash
    SSHPASS=<password> ./build.sh <board> install <user>@<board-ip> --reboot
@@ -227,6 +221,8 @@ you remove them.
 > **Warning:** Writing the IPL can leave a board unable to boot. `build.sh`
 > never writes the IPL. A new kernel does not need a new IPL. Write the IPL
 > only when you need to.
+
+`./build.sh <board>` does not build the IPL. `./build.sh <board> boot` does.
 
 The files, the tools and the hardware setup differ on every board. Follow
 your board page: [rzv2h-rdk](docs/boards/rzv2h-rdk.md#write-the-ipl),
