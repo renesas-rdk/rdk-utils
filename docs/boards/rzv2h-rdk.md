@@ -156,7 +156,8 @@ except:
   loads. The check after `--reboot` then prints
   `FAIL  the board runs another build`.
 - After `--reboot`, the check covers the release and the build. It does not
-  check that the out-of-tree modules are loaded.
+  check that the out-of-tree modules are loaded, except for a module that
+  `install` kept from the board.
 
 Never installed this way:
 

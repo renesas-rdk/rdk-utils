@@ -48,6 +48,9 @@ builds both, because it runs `uboot` first.
 - `fitimage` builds `bl31` and `initramfs` when their output is missing. It
   builds `initramfs` again when the kernel's PCIe module or the init script
   is newer.
+- `bl31` compiles TF-A from the start on every run, and `initramfs` and
+  `fitimage` pack their output again. A run of `all` without a change
+  therefore still takes some time.
 - `uboot` builds only when the source, the patches or the configuration
   changed. `uboot clean` forces a build and keeps the source.
 - `ipl` runs `uboot` first.

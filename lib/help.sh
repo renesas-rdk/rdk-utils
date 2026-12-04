@@ -53,7 +53,7 @@ EOF
 		[ -z "$(target_subs "${t}")" ] || printf '  %-10s   sub: %s\n' "" "$(target_subs "${t}")"
 	done
 	printf '  %-10s %s\n' install "$(target_desc install)"
-	printf '  %-10s   %s\n' "" "[--password <pw>|SSHPASS] [--wait <s>] [--check] [--restore]"
+	printf '  %-10s   %s\n' "" "[--password <pw>|SSHPASS] [--wait <s>] [--check] [--restore [<time>]]"
 	echo
 	echo "  all runs:  ${ALL_TARGETS[*]}"
 	m="$(targets_outside_all | paste -sd' ')"

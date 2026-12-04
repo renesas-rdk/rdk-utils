@@ -49,6 +49,8 @@ you are new to the repository.
 │ Board:        RZ/V2H Robotic Development Kit (RDK), ver1 and ver101      │
 │               (rzv2h-rdk)                                                │
 │ Kernel type:  standard                                                   │
+│ IPL_BOARDS:   ver101                                                     │
+│ IPL_MODE:     remoteproc                                                 │
 │ Built:        6.18.20-rzv2h-rdk                                          │
 │ Output:       workspace/rzv2h-rdk/deploy                                 │
 │ ┌──────────────────────────────────────────────────────────────────────┐ │
@@ -68,6 +70,8 @@ you are new to the repository.
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
+- The lines above the list show the board, the kernel type, the options of
+  the board and what is built.
 - Each task explains what it does, shows the matching `./build.sh` command,
   and asks before running.
 - Builds show each step with its state and duration, and the last line of

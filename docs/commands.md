@@ -79,7 +79,8 @@ files that go to the flash, because a new kernel boots without them.
 Only one `build.sh` builds in a workspace at a time. `verify` and `install`
 do not take that lock.
 
-A second run rebuilds only what changed and does not fetch again.
+A second run rebuilds only what changed and does not fetch again. Your board
+page names the targets that build again on every run.
 
 ### kernel
 
@@ -149,7 +150,8 @@ current build. The tree has the layout of the board's root file system:
 ```
 boot/                        kernel and boot files; the names differ per board
 usr/lib/modules/<release>/   in-tree and out-of-tree modules
-deploy-info.txt              board, variant, release, kernel source, Image banner
+deploy-info.txt              board, variant, release, kernel source, Image banner,
+                             and the modules that the build left out
 ```
 
 A board can have a directory `boards/<board>/rootfs/`. `deploy` copies its
@@ -244,6 +246,8 @@ Linux ubuntu 6.18.20-rzv2h-rdk #11 SMP PREEMPT ... aarch64 GNU/Linux
   file system that `install` wrote to.
 - `<module> loaded` appears for each module that a file in
   `usr/lib/modules-load.d/` of the deploy tree names.
+- `<module>, kept from the board, loads on this kernel` appears for each
+  module that `install` kept because the build left it out.
 
 `install` does not check the board's ssh host key.
 
