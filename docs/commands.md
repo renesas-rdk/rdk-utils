@@ -67,14 +67,14 @@ Every board has these targets.
 | `all` | none | Runs `doctor`, then the board's build targets in order, ending with `deploy`. It stops at the first target that fails |
 | `kernel` | `all menuconfig defconfig clean reset-src` | Builds the Image, the device trees and the in-tree modules |
 | `modules` | `all clean reset-src` | Builds the out-of-tree modules of the board |
-| `boot` | `all clean` | Builds the boot loader files that go to the flash. `all` leaves them out, because a new kernel boots without them |
 | `deploy` | `all clean` | Collects what is built in `workspace/<board>/deploy/` |
-| `clean` | none | Runs `clean` on every build target, those of `boot` too. It keeps the sources and the kernel `.config`. To clean one target, run `<target> clean` |
+| `clean` | none | Runs `clean` on every build target, those that `all` leaves out too. It keeps the sources and the kernel `.config`. To clean one target, run `<target> clean` |
 | `verify` | none | Checks the deploy tree without a board |
 | `install` | none | Copies the deploy tree to a running board over ssh |
 
-Which targets `all` and `boot` run differs per board. `./build.sh help <board>`
-prints the lines `all runs:` and `boot runs:`.
+Which targets `all` runs differs per board. `./build.sh help <board>` prints
+the lines `all runs:` and `all leaves out:`. `all` leaves out the boot loader
+files that go to the flash, because a new kernel boots without them.
 
 Only one `build.sh` builds in a workspace at a time. `verify` and `install`
 do not take that lock.

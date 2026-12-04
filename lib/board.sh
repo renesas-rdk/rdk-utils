@@ -8,7 +8,6 @@
 declare -gA BUILTIN_TARGET_SUBS=(
 	[kernel]="all menuconfig defconfig clean reset-src"
 	[modules]="all clean reset-src"
-	[boot]="all clean"
 	[deploy]="all clean"
 	[all]=""
 	[clean]=""
@@ -18,7 +17,6 @@ declare -gA BUILTIN_TARGET_SUBS=(
 declare -gA BUILTIN_TARGET_DESC=(
 	[kernel]="Linux kernel: Image, device trees, in-tree modules"
 	[modules]="Out-of-tree kernel modules"
-	[boot]="Boot chain, which 'all' leaves out"
 	[deploy]="Collect everything built into workspace/<board>/deploy (rootfs layout)"
 	[all]="Everything, in order, ending with deploy"
 	[clean]="Run 'clean' on every target"
@@ -68,7 +66,7 @@ board_load() {
 	KERNEL_URL="" KERNEL_BRANCH="" KERNEL_REV=""
 	DEFCONFIG="" KERNEL_CONFIG_FRAGMENT="" KERNEL_LOCALVERSION=""
 	KERNEL_DTC_FLAGS="" KBUILD_BUILD_USER=ubuntu KBUILD_BUILD_HOST="${name}"
-	TARGETS=() ALL_TARGETS=(kernel modules deploy) BOOT_TARGETS=()
+	TARGETS=() ALL_TARGETS=(kernel modules deploy)
 	MODULES=() VARIANTS=() OPTIONS=() HOST_TOOLS=()
 	DEPLOY_DTBS=() DEPLOY_STRIP=1
 
@@ -129,6 +127,15 @@ target_names() {
 	echo all
 	echo clean
 	echo verify
+}
+
+# The targets of the board that 'all' leaves out, such as the IPL.
+targets_outside_all() {
+	local t n
+	for t in "${TARGETS[@]}"; do
+		n="$(rec_field "${t}" 1)"
+		case " ${ALL_TARGETS[*]} " in *" ${n} "*) ;; *) echo "${n}" ;; esac
+	done
 }
 
 # Sub-commands of <target>. The first one is the default.

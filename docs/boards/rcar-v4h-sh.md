@@ -42,8 +42,8 @@ Out-of-tree modules, in build order:
 | `ipl` | `all clean` | The package that writes `flash.bin` to the QSPI flash | no |
 
 `all` runs `kernel modules bl31 initramfs fitimage deploy`. It leaves out
-`uboot` and `ipl`, because the board boots a new kernel without them. `boot`
-runs those two.
+`uboot` and `ipl`, because the board boots a new kernel without them. `ipl`
+builds both, because it runs `uboot` first.
 
 - `fitimage` builds `bl31` and `initramfs` when their output is missing. It
   builds `initramfs` again when the kernel's PCIe module or the init script

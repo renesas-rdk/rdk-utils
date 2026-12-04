@@ -28,7 +28,7 @@ Options:
   --no-menu          never open the menu
   -h, --help         help
 
-Every target: kernel, modules, boot, deploy, all, clean, verify, install. Run
+Every target: kernel, modules, deploy, all, clean, verify, install. Run
 './build.sh help <board>' for the targets, sub-commands and variants of a board.
 Sources and output are in workspace/<board>/. WORKSPACE_ROOT=<dir> puts all
 workspaces somewhere else, on a faster disk for example.
@@ -56,7 +56,8 @@ EOF
 	printf '  %-10s   %s\n' "" "[--password <pw>|SSHPASS] [--wait <s>] [--check] [--restore]"
 	echo
 	echo "  all runs:  ${ALL_TARGETS[*]}"
-	[ "${#BOOT_TARGETS[@]}" = 0 ] || echo "  boot runs: ${BOOT_TARGETS[*]}"
+	m="$(targets_outside_all | paste -sd' ')"
+	[ -z "${m}" ] || echo "  all leaves out: ${m}"
 	m="$(module_names | tr '\n' ' ')"
 	[ -z "${m}" ] || echo "  modules:   ${m}(one module: './build.sh ${BOARD} modules all <name>')"
 	echo

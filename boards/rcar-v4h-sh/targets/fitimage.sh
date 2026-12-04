@@ -141,8 +141,8 @@ fitimage_build() {
 target_fitimage() {
 	echo "Output directory: ${FIT_OUTPUT_DIR}"
 	case "${1:-all}" in
-		# The kernel and modules targets run before boot in 'all'. Assemble from
-		# that build instead of building it again.
+		# The kernel and modules targets run before this one in 'all'. Assemble
+		# from that build instead of building it again.
 		all) fitimage_build ;;
 		clean)
 			if [ -d "${FIT_OUTPUT_DIR}" ]; then

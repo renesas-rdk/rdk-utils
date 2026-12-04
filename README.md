@@ -226,7 +226,7 @@ you remove them.
 > never writes the IPL. A new kernel does not need a new IPL. Write the IPL
 > only when you need to.
 
-`./build.sh <board>` does not build the IPL. `./build.sh <board> boot` does.
+`./build.sh <board>` does not build the IPL. `./build.sh <board> ipl` does.
 
 The files, the tools and the hardware setup differ on every board. Follow
 your board page: [rzv2h-rdk](docs/boards/rzv2h-rdk.md#write-the-ipl),

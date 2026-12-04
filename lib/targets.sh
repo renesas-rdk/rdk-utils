@@ -26,7 +26,6 @@ run_target() {
 		kernel)  ( target_kernel "${sub}" "$@" ) ;;
 		modules) ( target_modules "${sub}" "$@" ) ;;
 		deploy)  ( target_deploy_or_clean "${sub}" ) ;;
-		boot)    target_boot "${sub}" ;;
 		all)     target_all "${sub}" ;;
 		clean)   target_clean "${sub}" ;;
 		verify)  ( target_verify "${sub}" ) ;;
@@ -46,18 +45,6 @@ target_deploy_or_clean() {
 	target_deploy "$1"
 }
 
-# boot runs every target of BOOT_TARGETS, in order.
-target_boot() {
-	local sub="${1:-all}" t
-	if [ "${#BOOT_TARGETS[@]}" = 0 ]; then
-		echo "Board ${BOARD} has no boot chain targets"
-		return 0
-	fi
-	for t in "${BOOT_TARGETS[@]}"; do
-		run_target "${t}" "${sub}" || return 1
-	done
-}
-
 # all runs every target of ALL_TARGETS, in order, and stops at the first failure.
 target_all() {
 	local t
@@ -74,8 +61,9 @@ target_all() {
 		run_target "${t}" all || die "${BOARD}: '${t}' failed; the targets after it did not run"
 	done
 	log "${BOARD}: all done. Deploy tree: ${DEPLOY_DIR}"
-	[ "${#BOOT_TARGETS[@]}" = 0 ] ||
-		echo "Not built by 'all', because the board boots without them: ${BOOT_TARGETS[*]} (./build.sh ${BOARD} boot)"
+	t="$(targets_outside_all | paste -sd' ')"
+	[ -z "${t}" ] ||
+		echo "Not built by 'all', because the board boots a new kernel without them: ${t}. Build one with: ./build.sh ${BOARD} <target>"
 	if [ -s "${RDK_NOTES}" ]; then
 		echo
 		echo "This build used sources you changed in the workspace:"
@@ -88,7 +76,7 @@ target_all() {
 	fi
 }
 
-# clean runs 'clean' on every target of ALL_TARGETS, last first. It keeps the
+# clean runs 'clean' on every target of the board, those of 'all' last first. It keeps the
 # kernel's .config and the downloaded sources.
 target_clean() {
 	local i rc=0 t
@@ -96,9 +84,9 @@ target_clean() {
 	for ((i = ${#ALL_TARGETS[@]} - 1; i >= 0; i--)); do
 		run_target "${ALL_TARGETS[i]}" clean || rc=1
 	done
-	# The boot chain targets that 'all' leaves out.
-	for t in "${BOOT_TARGETS[@]}"; do
-		case " ${ALL_TARGETS[*]} " in *" ${t} "*) ;; *) run_target "${t}" clean || rc=1 ;; esac
+	# The targets that 'all' leaves out, such as the IPL.
+	for t in $(targets_outside_all); do
+		run_target "${t}" clean || rc=1
 	done
 	return "${rc}"
 }

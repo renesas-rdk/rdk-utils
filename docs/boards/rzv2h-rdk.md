@@ -27,8 +27,8 @@ This page states what differs from the [README](../../README.md) and the
 | IPL: BL2 and FIP (TF-A BL31 and U-Boot) | `./build.sh rzv2h-rdk ipl` | `workspace/rzv2h-rdk/ipl-out/rzv2h-rdk-<ver>/` |
 | IPL for both versions | `IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl` | |
 
-`all` runs `kernel modules deploy`. `boot` runs `ipl`, which `all` leaves
-out.
+`all` runs `kernel modules deploy`. It leaves out `ipl`, because the board
+boots a new kernel without a new IPL.
 
 Out-of-tree modules, in build order:
 

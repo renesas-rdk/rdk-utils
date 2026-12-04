@@ -196,18 +196,11 @@ declare -gA MENU_SUB_DESC=(
 	[force]="Discard local changes in the sources, then build"
 )
 
-# The stages of <target> for the progress screen. boot expands to the board's
-# boot chain targets.
+# The stages of <target> for the progress screen.
 menu_stages() {
-	local t
 	case "$1" in
-		all)
-			for t in "${ALL_TARGETS[@]}"; do
-				if [ "${t}" = boot ]; then printf '%s\n' "${BOOT_TARGETS[@]}"; else echo "${t}"; fi
-			done
-			;;
-		boot) printf '%s\n' "${BOOT_TARGETS[@]}" ;;
-		*)    echo "$1" ;;
+		all) printf '%s\n' "${ALL_TARGETS[@]}" ;;
+		*)   echo "$1" ;;
 	esac | grep .
 }
 
@@ -620,7 +613,7 @@ menu_settings() {
 
 # The menu of one board. Returns 10 to switch board.
 menu_board() {
-	local board="$1" variant task key=1 items o name v part built text kind out
+	local board="$1" variant task key=1 items o name v part built text kind out rest
 	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
 	local again a_target a_sub a_how=""
 	local -A opt=()
@@ -666,8 +659,9 @@ menu_board() {
 
 		items=()
 		again="$(menu_last_get "again.${board}")"
-		# An older menu could remember menuconfig, which is no longer a part.
-		if [ -n "${again}" ] && [ "${again}" != "kernel|menuconfig" ]; then
+		# An older menu could remember menuconfig or boot, which are no longer
+		# parts.
+		if [ -n "${again}" ] && [ "${again}" != "kernel|menuconfig" ] && [ "${again%%|*}" != boot ]; then
 			IFS='|' read -r a_target a_sub <<< "${again}"
 			case "${a_target}:${a_sub}" in
 				install:*) a_how="asks for the board" ;;
@@ -710,7 +704,8 @@ menu_board() {
 			build)
 				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel and the extra modules for the ${DESCRIPTION}, and collect them in ${out}.${BOOT_TARGETS:+ The boot chain (${BOOT_TARGETS[*]}) is not part of it, because the board boots without a new one. \"Rebuild one part\" builds it.}\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
+				rest="$(targets_outside_all | paste -sd' ' | sed 's/ /, /g')"
+				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel and the extra modules for the ${DESCRIPTION}, and collect them in ${out}.${rest:+ ${rest} is not part of it, because the board boots a new kernel without it. \"Rebuild one part\" builds it.}\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
 				;;
 			install)
 				if [ -z "${built}" ]; then
