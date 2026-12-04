@@ -190,6 +190,30 @@ pinned commit. That happens when you check out another commit, or when an
 update of this repository moves the pin. A module that comes as a tarball
 builds your changes too, but the build cannot tell that it has any.
 
+## Troubleshooting
+
+Every error starts with `Error:` and says what to do. The menu keeps the log
+of each run in `workspace/<board>/logs/`.
+
+| You see | What to do |
+|---|---|
+| `host tools missing`, or a command is `not found` | `./build.sh doctor <board>` |
+| a vendor tarball is `not found` (`rzv2h-rdk`) | Put it in `boards/rzv2h-rdk/vendor/`, see its README |
+| `another build.sh is already running` | Wait for the other run, or close the other menu |
+| `the customized .config was generated for variant ...` | Build with that variant, or drop your options with `kernel defconfig --variant <name>` |
+| `... is at <commit>, not at the pinned ...` | Put your work on top of the pinned commit, or go back with `kernel reset-src` or `modules fetch <name>` |
+| `the kernel patch ... does not apply` | Your change touches the same lines. Remove it, or run `kernel reset-src` |
+| `Skip: modules: <name>.ko not built` | `./build.sh <board> modules`, and read its error |
+| `nothing built to deploy`, `no deploy tree` | `./build.sh <board>` |
+| `verify` prints `FAIL` | The line names the cause. Build everything again with one variant and one set of options |
+| `cannot log in`, `sudo failed` | Check the address and the password with `install <user@host> --check` |
+| `did not come back within ...` | Look at the board's console. A slow board needs `--wait <seconds>` |
+| `the board runs another build` | The board boots its kernel from another partition or device than the rootfs |
+| the board misbehaves after `install` | `./build.sh <board> install <user@host> --restore --reboot` |
+
+To start again, `./build.sh <board> clean` removes the build output and keeps
+the sources. Deleting `workspace/<board>/` removes the sources too.
+
 ## Adding a board
 
 A board is one directory under `boards/`. Nothing in `build.sh` or `lib/`
