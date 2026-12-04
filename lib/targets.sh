@@ -8,7 +8,9 @@ run_target() {
 	shift; shift || true
 
 	board_has_target "${t}" || die "board ${BOARD} has no target '${t}'. Targets: $(target_names | tr '\n' ' ')"
-	log "${BOARD}: ${t} ${sub}${KERNEL_VARIANT:+ (variant ${KERNEL_VARIANT})}"
+	# The editor of the menu draws on this screen next.
+	[ "${RDK_MENUCONFIG:-}" = edit ] ||
+		log "${BOARD}: ${t} ${sub}${KERNEL_VARIANT:+ (variant ${KERNEL_VARIANT})}"
 	file="${BOARD_DIR}/targets/${t}.sh"
 	if [ -f "${file}" ]; then
 		fn="target_${t//-/_}"

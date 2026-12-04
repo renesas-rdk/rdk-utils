@@ -271,8 +271,13 @@ target_kernel() {
 
 	# The menu runs menuconfig in two steps. RDK_MENUCONFIG=prepare does
 	# everything but the editor, and the menu shows it behind its progress bar.
-	# RDK_MENUCONFIG=edit then prints nothing before the editor draws.
-	[ "${sub}" != menuconfig ] || [ "${RDK_MENUCONFIG:-}" != edit ] || exec 3>&1 >/dev/null
+	# RDK_MENUCONFIG=edit then only opens the editor, and prints nothing.
+	if [ "${sub}" = menuconfig ] && [ "${RDK_MENUCONFIG:-}" = edit ]; then
+		kernel_tree_valid || die "no kernel source at ${KERNEL_DIR}"
+		kernel_setup
+		kmake -s menuconfig || exit 1
+		return 0
+	fi
 	kernel_ensure_src
 	echo "Kernel source: ${KERNEL_DIR} ($(git -C "${KERNEL_DIR}" rev-parse --short HEAD 2>/dev/null))"
 	case "${sub}" in
@@ -300,9 +305,12 @@ target_kernel() {
 				prepare)
 					echo "Building the configuration editor"
 					kmake build_menuconfig || die "cannot build the configuration editor"
+					# The editor reads every Kconfig file before it draws. Read them
+					# here, so it finds them in the page cache.
+					echo "Reading the kernel options"
+					( cd "${KERNEL_DIR}" && git ls-files -z '*Kconfig*' | xargs -0 -r -P 8 -n 64 cat > /dev/null ) 2>/dev/null
 					return 0
 					;;
-				edit) kmake -s menuconfig >&3 || exit 1 ;;
 				*)    kmake menuconfig || exit 1 ;;
 			esac
 			if kernel_config_customized; then echo "Kernel configuration changed; the following builds keep it."; fi
