@@ -82,7 +82,6 @@ board:
 boot/fitImage
 boot/r8a779g3-sparrow-hawk.dtb
 boot/r8a779g3-sparrow-hawk-*.dtbo
-boot/uEnv.txt                                   template, from boot/uEnv.txt of this directory
 usr/lib/modules/<release>/                      in-tree and out-of-tree modules
 usr/lib/firmware/                               PCIe PHY and GPU firmware
 usr/lib/modules-load.d/  usr/lib/modprobe.d/    cmemdrv, pvrsrvkm, uio_pdrv_genirq
@@ -102,10 +101,10 @@ just built, that every overlay applies, and that the modules and the firmware
 match. It also checks the IPL package if that is built.
 
 `install` replaces `/boot/fitImage`, the device trees next to it and
-`/usr/lib/modules/<release>`. It never copies `/boot/uEnv.txt`, because
-`INSTALL_EXCLUDE` in `board.conf` names it, so the board keeps its own
-settings. Copy the template to the board by hand once. The IPL package is not
-part of the deploy tree.
+`/usr/lib/modules/<release>`. It does not touch `/boot/uEnv.txt`, so the
+board keeps its own settings. Copy the template
+[boot/uEnv.txt](boot/uEnv.txt) to the board by hand once. `uEnv.txt` and the
+IPL package are not part of the deploy tree.
 
 The preempt-rt build has its own module tree, `6.18.54-rcarv4h-sh-rt`, next
 to the standard one. `/boot/fitImage` is one file, so the board boots the

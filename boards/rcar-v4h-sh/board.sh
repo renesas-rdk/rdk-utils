@@ -31,11 +31,8 @@ hook_kernel_installed() {
 	install_pcie_firmware "${dest}"
 }
 
-# The settings template that U-Boot imports from /boot. install never replaces
-# the board's own copy, because INSTALL_EXCLUDE names it.
-hook_deploy() {
-	install -m 644 "${BOARD_DIR}/boot/uEnv.txt" "$1/boot/uEnv.txt"
-}
+# uEnv.txt is not part of the deploy tree, because the board keeps its own.
+# boot/uEnv.txt in this directory is a template for it.
 
 # The boot chain directories. They are under WORKSPACE_DIR unless the
 # environment sets them.

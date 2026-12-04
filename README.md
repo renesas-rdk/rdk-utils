@@ -92,8 +92,8 @@ on the board in `workspace/<board>/backup/<time>/` on this PC.
 Then it replaces the module tree of the release, runs depmod and checks every
 file. With `--reboot` it reboots the board, waits for it and checks that the
 board runs the build it installed. `--dry-run` lists
-what it would copy, and `--check` only tries the login and sudo. Each board
-excludes the files it must never get this way, for example `uEnv.txt` of the Sparrow Hawk.
+what it would copy, and `--check` only tries the login and sudo. It never
+touches the IPL or `uEnv.txt` on the board.
 The board pages say what to look out for.
 
 `build.sh` runs from any directory. `doctor`, which `all` also runs, asks on
