@@ -112,8 +112,8 @@ kernel configuration a lot, get the tarballs and build the two modules.
 
 ### Host packages
 
-The shared list of `doctor` covers this board. Install
-`device-tree-compiler` too; see [Known issues](#known-issues).
+`./build.sh doctor rzv2h-rdk` asks for `device-tree-compiler` on top of the
+shared list. `verify` reads the device trees with its `fdtget`.
 
 ### Hardware
 
@@ -234,7 +234,6 @@ so a bad IPL in the flash does not stop it.
 
 | Issue | Workaround |
 |---|---|
-| `verify` reads the CA55 clock of the device tree with `fdtget`. `doctor` does not ask for it on this board. Without `fdtget`, `verify` takes every device tree for 1.7GHz and can report a false `FAIL` or a false `ok` for a `ca55-1.8ghz` build | `sudo apt install device-tree-compiler` |
 | U-Boot has no RZ/V2H driver for PCIe, NVMe or USB3. It cannot load the kernel from an SSD | Keep the kernel on the microSD card and set `rootdev` in `uEnv.txt` |
 | With the remoteproc overlay on, a remoteproc `stop` or `start` resets a core that U-Boot started and loads it again | none |
 | `mali_kbase` and `uvcs_drv` come from tarballs. The build uses your changes to them but prints no `Modified source:` line | Keep track of those changes yourself |

@@ -11,7 +11,7 @@ declare -gA DOCTOR_PKG=(
 	[curl]=curl [tar]=tar [bzip2]=bzip2 [xz]=xz-utils [gzip]=gzip [patch]=patch
 	[cpio]=cpio [depmod]=kmod [modinfo]=kmod [strings]=binutils [python3]=python3
 	[sha256sum]=coreutils [dialog]=dialog [mkimage]=u-boot-tools [dtc]=device-tree-compiler
-	[fdtoverlay]=device-tree-compiler [unzip]=unzip [swig]=swig [srec_cat]=srecord
+	[fdtoverlay]=device-tree-compiler [fdtget]=device-tree-compiler [unzip]=unzip [swig]=swig [srec_cat]=srecord
 	[rsync]=rsync [dumpimage]=u-boot-tools [file]=file [python3-config]=python3-dev [aarch64-linux-gnu-gcc]=gcc-aarch64-linux-gnu
 )
 
