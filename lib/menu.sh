@@ -193,7 +193,6 @@ declare -gA MENU_SUB_DESC=(
 	[clean]="Delete its build output"
 	[reset-src]="Discard your changes to the source files"
 	[defconfig]="Reset the kernel configuration to the board default"
-	[menuconfig]="Edit the kernel configuration"
 	[force]="Discard local changes in the sources, then build"
 )
 
@@ -438,7 +437,11 @@ menu_pick_part() {
 		return 0
 	fi
 	items=()
-	for s in "$@"; do items+=("${s}" "${MENU_SUB_DESC[${s}]:-}"); done
+	for s in "$@"; do
+		# "Change kernel options" of the main menu does this.
+		[ "${s}" != menuconfig ] || continue
+		items+=("${s}" "${MENU_SUB_DESC[${s}]:-}")
+	done
 	s="$(MENU_TITLE="Rebuild one part: ${target}" menu_list "What should be done with ${target}?" --cancel-label "Back" -- "${items[@]}")" || return 1
 	echo "${target} ${s}"
 }
@@ -617,7 +620,7 @@ menu_settings() {
 
 # The menu of one board. Returns 10 to switch board.
 menu_board() {
-	local board="$1" variant task key=1 items o name v part built text kind mode out
+	local board="$1" variant task key=1 items o name v part built text kind out
 	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
 	local again a_target a_sub a_how=""
 	local -A opt=()
@@ -663,7 +666,8 @@ menu_board() {
 
 		items=()
 		again="$(menu_last_get "again.${board}")"
-		if [ -n "${again}" ]; then
+		# An older menu could remember menuconfig, which is no longer a part.
+		if [ -n "${again}" ] && [ "${again}" != "kernel|menuconfig" ]; then
 			IFS='|' read -r a_target a_sub <<< "${again}"
 			case "${a_target}:${a_sub}" in
 				install:*) a_how="asks for the board" ;;
@@ -734,9 +738,7 @@ menu_board() {
 				# shellcheck disable=SC2086
 				set -- ${part}
 				menu_command "${board}" "$1" "${2:-}" "${variant}" "${env[@]}" >/dev/null
-				mode=bg
-				[ "${2:-}" != menuconfig ] || mode=term
-				MENU_AGAIN="$1|${2:-}" menu_go "${mode}" "Rebuild one part: $1${2:+ $2}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
+				MENU_AGAIN="$1|${2:-}" menu_go bg "Rebuild one part: $1${2:+ $2}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
 				key=R
 				;;
 			config)
