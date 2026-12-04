@@ -44,12 +44,13 @@ Settings.
 | `IPL_MODE` | What it means | Remoteproc overlay on the board |
 |---|---|---|
 | `remoteproc` (default) | Linux starts the CM33 and CR8 cores with remoteproc | on |
-| `u-boot` | U-Boot starts the CM33 and CR8 cores | off |
+| `u-boot` | U-Boot starts the CM33 and CR8 cores. The IPL is the same as in `remoteproc` | on or off |
 | `ca55-1.8ghz` | BL2 loads the CM33 firmware, and the CA55 runs at 1.8GHz. xSPI boot only | off |
 | `cm33-coldboot` | the CM33 boots first and starts the CA55. xSPI boot only | off |
 | `custom` | the options in `ipl/machine-features.conf`, in `IPL_FEATURES_FILE=<file>` or in `IPL_FEATURES="<options>"` | as the options say |
 
-In the modes with the overlay off, remove `enable_overlay_remoteproc=1` from
+With the overlay on in the mode `u-boot`, Linux attaches to the cores that
+U-Boot started. In the modes with the overlay off, remove `enable_overlay_remoteproc=1` from
 `/boot/uEnv.txt` on the board. The build ends with a line `Important: ...`
 that says so, and the menu shows it in its result box.
 

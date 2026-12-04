@@ -34,8 +34,10 @@ hook_kernel_patches() {
 # What the user has to do on the board for this IPL mode.
 rz_ipl_important() {
 	rz_ipl_features >/dev/null || return 1
-	rz_ipl_has RZ_REMOTEPROC ||
-		note_important "The IPL mode '${IPL_MODE}' does not use remoteproc. Turn the remoteproc overlay off on the board. To do that, remove enable_overlay_remoteproc=1 from /boot/uEnv.txt."
+	# Without the SRAM access the remoteproc driver cannot work. With it, the
+	# driver attaches to cores that U-Boot started, so the overlay may stay.
+	rz_ipl_has RZ_REMOTEPROC || rz_ipl_has RZ_SRAM_REGION_ACCESS ||
+		note_important "The IPL mode '${IPL_MODE}' does not work with remoteproc. Turn the remoteproc overlay off on the board. To do that, remove enable_overlay_remoteproc=1 from /boot/uEnv.txt."
 	! rz_ipl_has RZ_CA55_CPU_CLOCKUP ||
 		note_important "This build is for the CA55 at 1.8GHz. Its device trees and its IPL belong together. Write this IPL to the board before you boot this kernel."
 }
