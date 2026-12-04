@@ -14,7 +14,7 @@
 # "Label:" in a column MENU_KW wide. Paths are relative to the repository,
 # which the line above the dialog names.
 
-MENU_LAST="${RDK_ROOT}/workspace/.last"
+MENU_LAST="${MENU_LAST:-${RDK_ROOT}/workspace/.last}"
 # Arguments appended after --variant, such as --reboot for install.
 MENU_EXTRA=()
 
@@ -314,7 +314,7 @@ menu_run_bg() {
 					text+="$(printf '  %-9s%s' waiting "${stages[j]}")\n"
 				fi
 			done
-			last="$(tail -n 1 "${log}" | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
+			last="$(tail -n 1 "${log}" 2>/dev/null | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
 			printf 'XXX\n%d\n%b\n  %s\n\n  To stop: press Esc, or click anywhere.\nXXX\n' \
 				"${pct}" "${text}" "${last}" >&"${gfd}" 2>/dev/null || break
 			# Wait one second. A key or a mouse click ends the wait and asks to stop.
@@ -573,6 +573,55 @@ menu_ask_install() {
 	MENU_EXTRA=()
 }
 
+# Change the kernel options without leaving the menu. The preparation runs
+# behind the progress bar, the editor takes the whole screen, and the menu
+# comes back when it ends. Returns 20 when the user wants to build now.
+menu_config() {
+	local board="$1" variant="$2" log err rc before after
+	local MENU_TITLE="Change kernel options"
+	menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
+	menu_ask "Open the kernel configuration editor. Later builds keep your changes. \"Rebuild one part > kernel > defconfig\" goes back to the board default.\n\n$(menu_kv Command "${MENU_LINE}")" \
+		--yes-label "Open" --no-label "Back" || return 1
+	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
+		menu_msg "Dry run, not started.\n\n$(menu_kv Command "${MENU_LINE}")"
+		return 0
+	fi
+	log="${WORKSPACE_DIR}/logs/$(date +%Y%m%d-%H%M%S)-menuconfig.log"
+	MENU_ENV+=(RDK_MENUCONFIG=prepare)
+	menu_run_bg "${log}" menuconfig
+	rc=$?
+	if [ "${rc}" != 0 ] || [ "${MENU_STOPPED:-0}" = 1 ]; then
+		menu_result "${rc}" "${log}"
+		return 1
+	fi
+	before="$(sha256sum "${KERNEL_DIR}/.config" 2>/dev/null)"
+	err="$(mktemp)"
+	menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
+	# The editor reads every Kconfig file before it draws.
+	menu_dialog --title " ${MENU_TITLE} " --infobox "\n  Opening the editor..." 5 "${MENU_W}"
+	# Ctrl-C stops the editor and not the menu.
+	trap : INT
+	env "${MENU_ENV[@]}" RDK_MENUCONFIG=edit "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[@]}" > /dev/tty 2> "${err}"
+	rc=$?
+	trap 'exit 130' INT
+	[ -z "${MENU_STTY:-}" ] || stty "${MENU_STTY}" 2>/dev/null
+	if [ "${rc}" != 0 ]; then
+		after="$(tail -n 6 "${err}" | tr -cd '[:print:]\n')"
+		rm -f "${err}"
+		menu_msg "The editor failed.\n\n${after//\\/\\\\}"
+		return 1
+	fi
+	rm -f "${err}"
+	after="$(sha256sum "${KERNEL_DIR}/.config" 2>/dev/null)"
+	if [ "${before}" = "${after}" ]; then
+		menu_msg "No kernel option changed."
+		return 0
+	fi
+	menu_ask "The kernel options changed, and later builds keep them.\n\nBuild everything now with the new options?" \
+		--yes-label "Build" --no-label "Later" || return 0
+	return 20
+}
+
 # The settings of the board menu, which are the board, the kernel type and the
 # board options. Changes the caller's variant and opt. Returns 10 to switch board.
 menu_settings() {
@@ -736,8 +785,11 @@ menu_board() {
 				key=R
 				;;
 			config)
-				menu_command "${board}" kernel menuconfig "${variant}" >/dev/null
-				menu_go term "Change kernel options" "Open the kernel configuration editor. Later builds keep your changes. \"Rebuild one part > kernel > defconfig\" goes back to the board default."
+				menu_config "${board}" "${variant}"
+				if [ $? = 20 ] && menu_tools_ok "${board}"; then
+					menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
+					MENU_NOASK=1 MENU_AGAIN="all|" menu_go bg "Build everything" "" && key=2
+				fi
 				;;
 			clean)
 				menu_command "${board}" clean "" "" >/dev/null

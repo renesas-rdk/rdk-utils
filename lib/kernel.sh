@@ -269,6 +269,10 @@ target_kernel() {
 		*) die "kernel: unknown sub-command '${sub}' (one of: $(target_subs kernel))" ;;
 	esac
 
+	# The menu runs menuconfig in two steps. RDK_MENUCONFIG=prepare does
+	# everything but the editor, and the menu shows it behind its progress bar.
+	# RDK_MENUCONFIG=edit then prints nothing before the editor draws.
+	[ "${sub}" != menuconfig ] || [ "${RDK_MENUCONFIG:-}" != edit ] || exec 3>&1 >/dev/null
 	kernel_ensure_src
 	echo "Kernel source: ${KERNEL_DIR} ($(git -C "${KERNEL_DIR}" rev-parse --short HEAD 2>/dev/null))"
 	case "${sub}" in
@@ -292,7 +296,15 @@ target_kernel() {
 				fi
 				kernel_config_generate
 			fi
-			kmake menuconfig || exit 1
+			case "${RDK_MENUCONFIG:-}" in
+				prepare)
+					echo "Building the configuration editor"
+					kmake build_menuconfig || die "cannot build the configuration editor"
+					return 0
+					;;
+				edit) kmake -s menuconfig >&3 || exit 1 ;;
+				*)    kmake menuconfig || exit 1 ;;
+			esac
 			if kernel_config_customized; then echo "Kernel configuration changed; the following builds keep it."; fi
 			;;
 		image)   kernel_config_ensure; kernel_image ;;
