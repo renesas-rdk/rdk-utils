@@ -7,13 +7,9 @@
 FIT_DTS_DIR=arch/arm64/boot/dts/renesas
 FIT_BL31_FILE="${BL31_NAME}.bin"
 
-# An unset blob comes from this build, and is built when it is missing. A set
-# blob comes from elsewhere and is never built here.
+# BL31 and the initramfs come from this build, and are built when they are
+# missing.
 fit_ensure_bl31() {
-	if [ -n "${BL31_BIN}" ]; then
-		[ -f "${BL31_BIN}" ] || die "BL31_BIN=${BL31_BIN} not found (a blob from another build is not built here)"
-		return 0
-	fi
 	BL31_BIN="${TFA_OUTPUT_DIR}/${FIT_BL31_FILE}"
 	if [ -f "${BL31_BIN}" ]; then
 		echo "BL31: reusing ${BL31_BIN}"
@@ -23,10 +19,6 @@ fit_ensure_bl31() {
 }
 
 fit_ensure_initramfs() {
-	if [ -n "${INITRAMFS_CPIO}" ]; then
-		[ -f "${INITRAMFS_CPIO}" ] || die "INITRAMFS_CPIO=${INITRAMFS_CPIO} not found (an image from another build is not built here)"
-		return 0
-	fi
 	INITRAMFS_CPIO="${INITRAMFS_OUTPUT_DIR}/${INITRAMFS_NAME}"
 	# The initramfs carries a module of this kernel build and the init script.
 	if [ ! -f "${INITRAMFS_CPIO}" ]; then
@@ -138,13 +130,8 @@ fitimage_build() {
 	fit_ensure_bl31
 	fit_ensure_initramfs
 	fit_stage
-	if [ -n "${FIT_ITS}" ]; then
-		echo "Using custom image tree source: ${FIT_ITS}"
-		install -m 644 "${FIT_ITS}" "${its}" || exit 1
-	else
-		echo "Generating ${its}"
-		fit_its > "${its}" || exit 1
-	fi
+	echo "Generating ${its}"
+	fit_its > "${its}" || exit 1
 	banner "Build FIT image"
 	( cd "${FIT_OUTPUT_DIR}" && mkimage -f ./fit-image.its ./fitImage ) || die "mkimage failed"
 	echo "fitImage: ${FIT_OUTPUT_DIR}/fitImage"
