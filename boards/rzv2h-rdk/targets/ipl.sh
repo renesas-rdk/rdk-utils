@@ -6,8 +6,10 @@
 #   IPL_OUT_DIR        output, by default workspace/rzv2h-rdk/ipl-out. The IPL
 #                      stays there. You write it to the boot media, so it
 #                      is not part of the deploy tree.
+#   IPL_MODE           one of the supported option sets, see rz_ipl_features
+#                      in board.sh. custom reads IPL_FEATURES_FILE.
 #   IPL_FEATURES_FILE  multi-OS options file, by default ipl/machine-features.conf
-#   IPL_FEATURES       the options themselves, which override the file
+#   IPL_FEATURES       the options themselves, which override the mode
 
 IPL_WORK_DIR="$(abspath "${IPL_WORK_DIR:-${WORKSPACE_DIR}/ipl-work}")"
 IPL_OUT_DIR="$(abspath "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}")"
@@ -17,12 +19,16 @@ IPL_OUT_DIR="$(abspath "${IPL_OUT_DIR:-${WORKSPACE_DIR}/ipl-out}")"
 # keep rebuilds IPL_WORK_DIR as it is. force discards local changes first.
 # clean removes IPL_OUT_DIR and keeps the sources.
 target_ipl() {
-	local opts=()
+	local opts=() features
 
 	[ $# -le 1 ] || die "ipl takes no further arguments; choose the boards with IPL_BOARDS, as in IPL_BOARDS=\"ver1 ver101\" ./build.sh ${BOARD} ipl"
 
-	[ -z "${IPL_FEATURES_FILE:-}" ] || opts+=(-c "$(abspath "${IPL_FEATURES_FILE}")")
-	[ -z "${IPL_FEATURES:-}" ] || opts+=(-f "${IPL_FEATURES}")
+	if [ "${1:-all}" != clean ]; then
+		features="$(rz_ipl_features)" || exit 1
+		[ -n "${features}" ] || die "no IPL options: IPL_MODE=${IPL_MODE} gives an empty list"
+		opts+=(-f "${features}")
+		echo "IPL mode: ${IPL_MODE} (${features})"
+	fi
 	case "${1:-all}" in
 		all)   opts+=(-a) ;;
 		keep)  opts+=(-k) ;;
@@ -39,5 +45,6 @@ target_ipl() {
 		IPL_HINT_KEEP="./build.sh ${BOARD} ipl keep" IPL_HINT_FORCE="./build.sh ${BOARD} ipl force" \
 		IPL_HINT_ALL="./build.sh ${BOARD} ipl" \
 		TFA_URL="${TFA_URL}" TFA_REV="${TFA_REV}" UBOOT_URL="${UBOOT_URL}" UBOOT_REV="${UBOOT_REV}" \
-		"${BOARD_DIR}/ipl/build_ipl.sh" "${opts[@]}" ${IPL_BOARDS}
+		"${BOARD_DIR}/ipl/build_ipl.sh" "${opts[@]}" ${IPL_BOARDS} || return 1
+	rz_ipl_important
 }

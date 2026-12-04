@@ -19,6 +19,7 @@ loads and in the IPL.
 ./build.sh rzv2h-rdk --variant preempt-rt
 ./build.sh rzv2h-rdk modules all vspm         # one module
 IPL_BOARDS="ver1 ver101" ./build.sh rzv2h-rdk ipl
+IPL_MODE=u-boot ./build.sh rzv2h-rdk          # another IPL mode, see Boot chain
 ```
 
 ## Vendor tarballs
@@ -37,9 +38,27 @@ but `verify` reports the two missing modules and `install` refuses that tree.
 |---|---|---|
 | `ipl` | BL2 and the FIP, which holds TF-A BL31 and U-Boot, for each board in `IPL_BOARDS` | no |
 
-`ipl/machine-features.conf` sets the Multi-OS mode, and the default mode is
-remoteproc. `IPL_FEATURES="<options>"` or `IPL_FEATURES_FILE=<file>` picks
-another mode.
+`IPL_MODE` sets the Multi-OS mode of the IPL. The menu offers it under
+Settings.
+
+| `IPL_MODE` | What it means | Remoteproc overlay on the board |
+|---|---|---|
+| `remoteproc` (default) | Linux starts the CM33 and CR8 cores with remoteproc | on |
+| `u-boot` | U-Boot starts the CM33 and CR8 cores | off |
+| `ca55-1.8ghz` | BL2 loads the CM33 firmware, and the CA55 runs at 1.8GHz. xSPI boot only | off |
+| `cm33-coldboot` | the CM33 boots first and starts the CA55. xSPI boot only | off |
+| `custom` | the options in `ipl/machine-features.conf`, in `IPL_FEATURES_FILE=<file>` or in `IPL_FEATURES="<options>"` | as the options say |
+
+In the modes with the overlay off, remove `enable_overlay_remoteproc=1` from
+`/boot/uEnv.txt` on the board. The build ends with a line `Important: ...`
+that says so, and the menu shows it in its result box.
+
+Build the kernel and the IPL with the same `IPL_MODE`. In the mode
+`ca55-1.8ghz` the `kernel` target applies
+`patches/kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch`
+to the kernel tree, and in every other mode it takes the patch out again.
+`verify` fails when the device trees and a built IPL do not agree on the CA55
+clock.
 
 | Sub-command | What it does |
 |---|---|

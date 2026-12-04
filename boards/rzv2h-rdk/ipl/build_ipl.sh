@@ -442,6 +442,7 @@ build_board() {
 
 	[ -f "${FLASH_WRITER}" ] && cp "${FLASH_WRITER}" "${out}/"
 	has_feature RZ_CA55_CPU_CLOCKUP && cp "${CLOCKUP_KERNEL_PATCH}" "${out}/"
+	echo "${FEATURES}" > "${out}/features.txt"
 	write_info "${out}" "${machine}" "${tfa_board}" "${tfa_opts}"
 
 	log "[${machine}] Done: ${out}"

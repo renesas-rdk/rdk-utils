@@ -61,6 +61,10 @@ Select the options in one of three ways:
 - pass `-c <file>` to use another file
 - pass `-f "<list>"` to override the file
 
+`./build.sh rzv2h-rdk ipl` does not read the file by default. It takes the options from
+`IPL_MODE`, which names one of the four modes above, and the menu offers that under Settings.
+`IPL_MODE=custom` reads `machine-features.conf`.
+
 ## Kernel patch for CA55 1.8GHz
 
 With `RZ_CA55_CPU_CLOCKUP`, PLLCA55 runs at 1.8GHz instead of 1.7GHz. The CA55 OPP table of
@@ -68,7 +72,11 @@ the kernel, in `r9a09g057.dtsi`, must then list 1.8GHz, 900MHz, 450MHz and 225MH
 `../patches/kernel/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch` makes
 that change. The kernel branch does not have it because it is wrong in the other modes. A
 build with `RZ_CA55_CPU_CLOCKUP` copies the patch to the output directory and names it in
-`ipl-info.md`. Apply it and rebuild the device trees:
+`ipl-info.md`.
+
+`./build.sh rzv2h-rdk` with `IPL_MODE=ca55-1.8ghz` applies the patch to the kernel tree by
+itself, and takes it out again in the other modes. If you build the kernel another way,
+apply it and rebuild the device trees:
 
 ```sh
 git -C <linux-rz> am <path>/0001-arm64-dts-renesas-r9a09g057-CA55-OPPs-for-1.8GHz-PLL.patch
