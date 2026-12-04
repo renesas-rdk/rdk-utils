@@ -22,7 +22,8 @@ here.
    meta-rz-features/meta-rz-graphics/recipes-kernel/kernel-module-mali/files/mali-g31_km_v1.3.0.tar.gz
    ```
 
-3. Copy both into this directory:
+3. Copy both into this directory. Run the commands below from
+   `boards/rzv2h-rdk/`:
 
    ```bash
    cp <sdk>/meta-rz-features/meta-rz-codecs/recipes-kernel/kernel-module-uvcs-drv/files/uvcs_kernel_package_v4.3.4.0.tar.bz2 vendor/

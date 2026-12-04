@@ -19,7 +19,7 @@ says so and the board page has the details.
 
 ## Quick start
 
-You need an Ubuntu 24.04 host or container and about 30GB of free disk space
+You need an Ubuntu 24.04 host or container and about 10GB of free disk space
 per board.
 
 ```bash
@@ -72,7 +72,9 @@ you are new to the repository.
   and asks before running.
 - Builds show each step with its state and duration, and the last line of
   the log. Press Esc or click to cancel.
-- **Run again** repeats the last build command immediately.
+- **Run again** repeats the last build command immediately. It asks first
+  when that command discards something, and for an install it asks for the
+  board again.
 - **Put the build on a board** asks for `<user>@<ip>` and a password, then
   checks login and sudo before copying anything.
 - The menu saves your board, kernel type, options and board address for next
@@ -118,6 +120,8 @@ of each step. The first run downloads several GB of sources. A line
 Result
   46 passed, 0 failed
 ```
+
+The number of checks differs per board.
 
 **Undo:** `./build.sh <board> clean` removes the build output. It keeps the
 sources and your kernel configuration.
@@ -199,8 +203,8 @@ on your PC before it changes the board.
    SSHPASS=<password> ./build.sh <board> install <user>@<board-ip> --restore --reboot
    ```
 
-**Check:** the last `Board runs` line shows the release from before the
-install.
+**Check:** after the last `Board runs` line, `--restore` prints
+`ok    it is the kernel from before the install`.
 
 To restore an older backup, name it: `--restore <time>`. Backups stay until
 you remove them.

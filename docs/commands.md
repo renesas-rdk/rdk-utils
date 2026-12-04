@@ -53,7 +53,7 @@ item, marked `ok`, `MISSING`, `optional` or `LOW`.
 - On a terminal, `doctor` asks before it runs that command. `-y` runs it
   without asking. Without a terminal, `doctor` installs nothing.
 - `optional` marks `dialog` (the menu) and `ccache` (faster rebuilds).
-- `LOW` means less than 30 GiB are free for the workspace.
+- `LOW` means less than 10 GiB are free for the workspace.
 
 `doctor` returns non-zero while a required item is missing. The required
 items differ per board; see your board page.
@@ -69,7 +69,7 @@ Every board has these targets.
 | `modules` | `all clean reset-src` | Builds the out-of-tree modules of the board |
 | `boot` | `all clean` | Builds the boot loader files that go to the flash. `all` leaves them out, because a new kernel boots without them |
 | `deploy` | `all clean` | Collects what is built in `workspace/<board>/deploy/` |
-| `clean` | none | Runs `clean` on every build target, those of `boot` too. It keeps the sources and the kernel `.config` |
+| `clean` | none | Runs `clean` on every build target, those of `boot` too. It keeps the sources and the kernel `.config`. To clean one target, run `<target> clean` |
 | `verify` | none | Checks the deploy tree without a board |
 | `install` | none | Copies the deploy tree to a running board over ssh |
 
@@ -89,7 +89,8 @@ trees and the in-tree modules, and stages the modules in
 
 - `clean` removes the build output and keeps `.config`.
 - `reset-src` discards changed and new source files in the kernel tree. It
-  keeps `.config` and the build output.
+  keeps `.config`, the build output, and the headers and symbol lists that
+  the out-of-tree modules put into `include/`.
 
 #### Kernel configuration
 
@@ -134,8 +135,8 @@ files into the tree as they are, so `install` puts them on the board.
   requested variant.
 - `deploy` prints a line `Skip: ...` for each part that is not built or does
   not match, and leaves that part out.
-- `deploy` stops with `nothing built to deploy` when there is no kernel and
-  no boot file.
+- `deploy` stops with `nothing to deploy` when no kernel is built for the
+  requested variant. It then leaves the tree of an earlier deploy as it was.
 - `deploy clean` removes the tree.
 
 The deploy tree holds one build. A deploy of another variant replaces it.
@@ -156,6 +157,7 @@ Every board gets these checks:
 - The tree is for this board and for the requested variant.
 - `boot/Image`, if the board deploys one, is an arm64 kernel of the release,
   matches the variant, and is the same file as the current kernel build.
+  The device trees in `boot/dtb/` are the ones of that build too.
 - There is one module tree, `modules.dep` lists every module, and every
   module is built for the release and the variant.
 
@@ -331,10 +333,13 @@ The sources of the boot chain differ per board; see your board page.
 [README](../README.md#the-menu) describes it. Every menu entry shows the
 `./build.sh` command it runs before it runs it. The menu keeps the log of
 each run in `workspace/<board>/logs/` and its remembered answers in
-`workspace/.last`.
+`workspace/.last`. With `WORKSPACE_ROOT` set, that file is
+`$WORKSPACE_ROOT/.last`.
 
 ## Exit status
 
-`build.sh` returns 0 on success, 1 on an error and 2 on a usage error. Every
-error message starts with `Error:`. See
+`build.sh` returns 0 on success and 1 on an error, which includes a wrong
+target, sub-command or option. It returns 2 for an unknown board and when
+it has no arguments and no terminal. Every error message starts with
+`Error:`. See
 [troubleshooting](troubleshooting.md).

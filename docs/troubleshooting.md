@@ -18,7 +18,8 @@ and Known issues sections of [your board page](boards/README.md).
 | `the kernel patch ... does not apply` | Your change touches the same lines as a patch of the board | Remove your change, or run `kernel reset-src` |
 | `Skip: modules: ... built against an earlier build of this kernel` | You rebuilt the kernel after the modules | `./build.sh <board> modules`, then `deploy` |
 | `verify` prints many `FAIL` lines about the variant or PREEMPT_RT | `verify` ran with another `--variant` than the build | Pass the `--variant` of the build |
-| `FAIL  ... differs from ...: rebuild and deploy again` | The kernel was rebuilt after `deploy` | `./build.sh <board>` |
+| `FAIL  ... differs from ...` or `device trees differ from the kernel build` | The kernel was rebuilt after `deploy` | `./build.sh <board>` |
+| `nothing to deploy, because no kernel is built for the ... kernel type` | The kernel in the workspace is the other variant | Build with the `--variant` you want, or run `deploy` with the variant that is built |
 | `logged in ..., but sudo failed` | Wrong password, or a key login without passwordless sudo | Give the password with `SSHPASS`, or allow passwordless sudo for that user |
 | `did not come back within <n>s` | The board is slow, or the new kernel does not boot | Look at the serial console. A slow board needs `--wait <seconds>`. Else see Recovery on your board page |
 | `FAIL  the board runs another build of <release>` | The board loads its kernel from another partition or device than the root file system | See the install section of your board page |
