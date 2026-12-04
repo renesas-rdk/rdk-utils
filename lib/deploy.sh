@@ -74,9 +74,9 @@ target_deploy() {
 			done < <(find "${modsrc}" -name '*.ko' -print0)
 			if [ "${bad}" = 1 ]; then
 				deploy_skip "modules: some were not built for ${rel}; rebuild them"
-			elif [ -s "$(mod_kernel_stamp "${rel}")" ] && [ "$(cat "$(mod_kernel_stamp "${rel}")")" != "${banner_line}" ]; then
+			elif [ -s "$(mod_kernel_stamp "${rel}")" ] && [ "$(cat "$(mod_kernel_stamp "${rel}")")" != "$(kernel_module_abi)" ]; then
 				# The release string is the same for every build, so vermagic does not show this.
-				deploy_skip "modules: the out-of-tree modules were built against an earlier build of this kernel; run: ./build.sh ${BOARD} modules${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
+				deploy_skip "modules: the kernel configuration, its exported symbols or its headers changed since the out-of-tree modules were built. Run: ./build.sh ${BOARD} modules${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
 			else
 				modules_ok=1
 			fi

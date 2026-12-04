@@ -256,7 +256,8 @@ module_ko_path() {
 	)
 }
 
-# Holds the banner of the kernel build that all modules were last built against.
+# Holds kernel_module_abi of the kernel build that all modules were last built
+# against.
 mod_kernel_stamp() { echo "${KERNEL_MODULES_OUTPUT_DIR}/.ext-modules-$1"; }
 
 depmod_bin() {
@@ -313,7 +314,7 @@ target_modules() {
 		echo "  refreshed usr/lib/modules/${rel}/modules.dep"
 		# Which kernel build every module is built against now. deploy compares it.
 		[ "${every}" = 0 ] || [ "${failed}" = 1 ] ||
-			kernel_image_banner > "$(mod_kernel_stamp "${rel}")"
+			kernel_module_abi > "$(mod_kernel_stamp "${rel}")"
 	fi
 
 	echo

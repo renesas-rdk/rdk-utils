@@ -230,6 +230,18 @@ kernel_image_banner() {
 	strings "${KERNEL_DIR}/arch/${ARCH}/boot/Image" 2>/dev/null | grep -m1 '^Linux version .* #[0-9]'
 }
 
+# What an out-of-tree module sees of the kernel build, as one hash: the
+# configuration, the exported symbols and the headers. A kernel rebuilt with
+# the same hash, after a change to a driver or a device tree, still fits the
+# modules that are built. The release is the same for every build and there
+# are no symbol versions, so nothing else tells.
+kernel_module_abi() {
+	{
+		cat "${KERNEL_DIR}/.config" "${KERNEL_DIR}/Module.symvers"
+		git -C "${KERNEL_DIR}" diff "${KERNEL_REV}" -- include "arch/${ARCH}/include" scripts
+	} 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
 kernel_build_all() {
 	kernel_config_ensure
 	kernel_image

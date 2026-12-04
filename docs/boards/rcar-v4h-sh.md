@@ -250,7 +250,6 @@ Restore the backup; see
   card, you can mount the card on your PC.
 - From the U-Boot prompt, `run autoconf_usb` or `run autoconf_nvme` boots
   another disk; see [How the board boots](#how-the-board-boots).
-<!-- TODO: write the steps to put a backup back, for SD and for eMMC, after testing them on a board. -->
 
 ### The board does not start after an IPL write
 
@@ -268,4 +267,4 @@ works with a bad flash.
 |---|---|
 | `gles` comes from a tarball. The build uses your changes to it but prints no `Modified source:` line | Keep track of those changes yourself |
 | The standard and the PREEMPT_RT kernel share `/boot/fitImage` | Install the variant you want last |
-| `verify` fails with `fitImage kernel differs from ...` after you rebuilt the kernel | Run `./build.sh rcar-v4h-sh fitimage`, then `modules` and `deploy`, with the same `--variant` |
+| `verify` fails with `fitImage kernel differs from ...` after you rebuilt the kernel | Run `./build.sh rcar-v4h-sh fitimage`, then `deploy`, with the same `--variant` |

@@ -117,6 +117,10 @@ Your changes to that source are lost.
 Build the kernel first. The modules link against the kernel build of the same
 variant. The module names differ per board; see your board page.
 
+After you rebuild only the kernel, the modules that are built still fit, and
+`deploy` takes them. `deploy` asks for `modules` again only when the kernel
+configuration, the exported symbols or the headers changed.
+
 ### deploy
 
 `deploy` removes `workspace/<board>/deploy/` and creates it again from the

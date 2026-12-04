@@ -123,7 +123,6 @@ The shared list of `doctor` covers this board. Install
 - To write the IPL you need the serial console and the boot mode switches.
   The [RDK Quick Setup Guide](https://renesas-rdk.github.io/rzv2h_rdk_documentation/latest/chapter-1/quick_setup_guide.html)
   shows the switch settings.
-<!-- TODO: the switch positions for SCIF download mode, xSPI boot and SD boot are not in this repository. Copy them from the Quick Setup Guide once confirmed on ver1 and ver101. -->
 
 ### uEnv.txt, once per board
 
@@ -134,7 +133,6 @@ The board keeps its own `/boot/uEnv.txt`. `install` never writes it.
 2. Set `enable_overlay_<name>=1` for each overlay you want U-Boot to apply.
 3. To boot a root file system on an NVMe SSD, set `rootdev`. The kernel and
    `uEnv.txt` stay on the microSD card.
-<!-- TODO: the template names the SPI overlay enable_overlay_spi, the overlay file is rzv2h-rdk-ext-spi.dtbo. Confirm the variable name against the U-Boot environment. -->
 
 ## Install / flash
 
@@ -219,7 +217,6 @@ Restore the backup; see
   board ran before.
 - `install` does not change `/boot/uEnv.txt`. Check it on the card against
   the template anyway; a wrong `uEnv.txt` also stops the boot.
-<!-- TODO: write the steps to put a backup back onto the card from a PC, after testing them on a board. -->
 
 ### The board does not start after an IPL write
 
