@@ -165,14 +165,17 @@ mod_build() {
 	done
 	mod_ensure_src
 	echo "--- building ${MOD_NAME}"
+	# 'make install' of a vendor makefile copies the public headers into the
+	# kernel tree and INCSHARED. The module compiles against these copies, so
+	# they go in first. Copied after the build, a changed header reached the
+	# module only in the next run.
+	if [ "${MOD_MAKE_INSTALL}" = 1 ] && grep -qE '^install:' "${dir}/Makefile" 2>/dev/null; then
+		mod_make install || die "${MOD_NAME}: make install failed"
+	fi
 	if declare -F mod_compile >/dev/null; then
 		mod_compile || die "${MOD_NAME}: build failed"
 	else
 		mod_make -j"${MOD_JOBS}" "${MOD_MAKE_ARGS[@]}" || die "${MOD_NAME}: build failed"
-	fi
-	# Install the public headers into INCSHARED for the modules built after this one.
-	if [ "${MOD_MAKE_INSTALL}" = 1 ] && grep -qE '^install:' "${dir}/Makefile" 2>/dev/null; then
-		mod_make install || die "${MOD_NAME}: make install failed"
 	fi
 	# Modules that link against this one find its symbols here.
 	if [ "${MOD_EXPORT_SYMVERS}" = 1 ] && [ -f "${dir}/Module.symvers" ]; then
@@ -212,7 +215,10 @@ module_run() {
 		# The same names as the Yocto module class. cmem reads KERNEL_SRC and qos
 		# reads KERNELSRC.
 		export KERNELSRC="${KERNEL_DIR}" KERNELDIR="${KERNEL_DIR}" KERNEL_SRC="${KERNEL_DIR}"
-		export LDFLAGS="" CP="cp" LOCALVERSION=""
+		# The vendor makefiles copy their headers into the kernel tree with
+		# $(CP) on every run. With -p a header keeps its time, so make compiles
+		# again only when the header changed.
+		export LDFLAGS="" CP="cp -p" LOCALVERSION=""
 		# shellcheck disable=SC1090
 		source "${file}" || exit 1
 		case "${sub}" in
