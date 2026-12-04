@@ -88,11 +88,7 @@ mod_fetch() {
 			if [ ! -d "${MOD_SRC_DIR}/.git" ]; then
 				echo "Cloning ${MOD_URL} -> ${MOD_SRC_DIR}"
 				mkdir -p "${MOD_SRC_DIR}" || exit 1
-				if [ "${GIT_SHALLOW:-1}" = 1 ]; then
-					git init -q "${MOD_SRC_DIR}" && git -C "${MOD_SRC_DIR}" remote add origin "${MOD_URL}" || exit 1
-				else
-					rmdir "${MOD_SRC_DIR}" && git clone -q --no-checkout "${MOD_URL}" "${MOD_SRC_DIR}" || exit 1
-				fi
+				git init -q "${MOD_SRC_DIR}" && git -C "${MOD_SRC_DIR}" remote add origin "${MOD_URL}" || exit 1
 			fi
 			git_fetch_rev "${MOD_SRC_DIR}" "${MOD_REV}" || exit 1
 			rm -f "$(mod_stamp)"

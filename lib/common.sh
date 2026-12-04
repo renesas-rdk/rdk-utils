@@ -110,30 +110,16 @@ apply_series() {
 #-----------------------------------------------------------------------------
 # Git sources
 #-----------------------------------------------------------------------------
-# GIT_SHALLOW=1, the default, fetches only the pinned commit. 0 fetches the
-# full history.
-
-git_unshallow() {
-	local dir="$1"
-
-	[ "${GIT_SHALLOW:-1}" = 1 ] && return 0
-	[ "$(git -C "${dir}" rev-parse --is-shallow-repository 2>/dev/null)" = true ] || return 0
-	echo "${dir}: GIT_SHALLOW=0, fetching the full history"
-	git -C "${dir}" fetch -q --unshallow --tags origin
-}
+# Only the pinned commit is fetched. A clone that the user made deeper, with
+# "git fetch --unshallow", stays as deep as it is.
 
 # Make commit <rev>, a full SHA, available in <dir>.
 git_fetch_rev() {
 	local dir="$1" rev="$2"
 
-	git_unshallow "${dir}" || return 1
 	git -C "${dir}" cat-file -e "${rev}^{commit}" 2>/dev/null && return 0
 	echo "Fetching ${rev} from $(git -C "${dir}" remote get-url origin)"
-	if [ "${GIT_SHALLOW:-1}" = 1 ]; then
-		git -C "${dir}" fetch -q --depth 1 origin "${rev}"
-	else
-		git -C "${dir}" fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
-	fi
+	git -C "${dir}" fetch -q --depth 1 origin "${rev}"
 }
 
 # True when tracked files have changes. Untracked build output does not count.
@@ -180,11 +166,7 @@ git_ensure_rev() {
 		fi
 		mkdir -p "$(dirname "${dir}")" || return 1
 		echo "Cloning ${label}: ${url} at ${rev}"
-		if [ "${GIT_SHALLOW:-1}" = 1 ]; then
-			git init -q "${dir}" && git -C "${dir}" remote add origin "${url}" || return 1
-		else
-			git clone -q --no-checkout "${url}" "${dir}" || return 1
-		fi
+		git init -q "${dir}" && git -C "${dir}" remote add origin "${url}" || return 1
 	fi
 
 	# The URL changed since the clone, for example when a fork moved. Repoint origin.
@@ -196,7 +178,6 @@ git_ensure_rev() {
 			git -C "${dir}" remote add origin "${url}" || return 1
 	fi
 
-	git_unshallow "${dir}" || return 1
 	have="$(git -C "${dir}" rev-parse -q --verify HEAD 2>/dev/null)"
 	# The commit this tool checked out last. HEAD somewhere else is the user's.
 	last="$(git -C "${dir}" config --local --get rdk.pin 2>/dev/null)"

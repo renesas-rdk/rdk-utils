@@ -53,7 +53,7 @@ EOF
 		[ -z "$(target_subs "${t}")" ] || printf '  %-10s   sub: %s\n' "" "$(target_subs "${t}")"
 	done
 	printf '  %-10s %s\n' install "$(target_desc install)"
-	printf '  %-10s   %s\n' "" "[--password <pw>|SSHPASS] [--port <n>] [--wait <s>] [--dry-run] [--check]"
+	printf '  %-10s   %s\n' "" "[--password <pw>|SSHPASS] [--wait <s>] [--check] [--restore]"
 	echo
 	echo "  all runs:  ${ALL_TARGETS[*]}"
 	[ "${#BOOT_TARGETS[@]}" = 0 ] || echo "  boot runs: ${BOOT_TARGETS[*]}"

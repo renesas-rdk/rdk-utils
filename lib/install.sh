@@ -3,11 +3,10 @@
 # over ssh.
 #
 #   ./build.sh <board> install <user@host> [--reboot] [--password <pw>]
-#              [--port <n>] [--wait <seconds>] [--dry-run] [--check]
+#              [--wait <seconds>] [--check]
 #   ./build.sh <board> install <user@host> --restore [<backup>] [--reboot] ...
 #
-# verify must pass first. Paths that match INSTALL_EXCLUDE are not copied.
-# Before install changes the board, it saves every file it replaces, and the
+# verify must pass first. Before install changes the board, it saves every file it replaces, and the
 # whole /usr/lib/modules/<release> if it exists, on this PC in
 # WORKSPACE_DIR/backup/<time>/. It then replaces that module tree as a whole,
 # so no module of an earlier build stays. --restore copies a backup back,
@@ -16,29 +15,15 @@
 # passwordless sudo.
 
 install_usage() {
-	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--port <n>] [--wait <seconds>] [--dry-run] [--check] [--restore [<backup>]]"
+	die "usage: ./build.sh ${BOARD} install <user@host> [--reboot] [--password <pw>] [--wait <seconds>] [--check] [--restore [<backup>]]"
 }
 
 install_backup_root() { echo "${WORKSPACE_DIR}/backup"; }
 
-# Print the paths from stdin that match no INSTALL_EXCLUDE glob. The paths
-# that match one go to <file>.
-install_filter() {
-	local f g
-	: > "$1"
-	while IFS= read -r f; do
-		for g in "${INSTALL_EXCLUDE[@]}"; do
-			# shellcheck disable=SC2053
-			[[ "${f}" == ${g} ]] && { echo "${f}" >> "$1"; continue 2; }
-		done
-		echo "${f}"
-	done
-}
-
 # ssh to the board, never prompting.
 install_ssh() {
 	local opts=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
-		-o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -p "${INSTALL_PORT}")
+		-o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 	if [ -n "${SSHPASS:-}" ]; then
 		sshpass -e ssh "${opts[@]}" "${INSTALL_HOST}" "$@"
 	else
@@ -59,7 +44,7 @@ install_root() {
 install_access() {
 	local out
 	out="$(install_ssh 'echo "$HOME"; uname -r' </dev/null 2>&1)" ||
-		die "cannot log in to ${INSTALL_HOST} (port ${INSTALL_PORT}): $(printf '%s\n' "${out:-no answer}" | tr -d '\r' | tail -n 1)"
+		die "cannot log in to ${INSTALL_HOST}: $(printf '%s\n' "${out:-no answer}" | tr -d '\r' | tail -n 1)"
 	INSTALL_HOME="$(printf '%s\n' "${out}" | sed -n 1p)"
 	echo "Board runs $(printf '%s\n' "${out}" | sed -n 2p)"
 	install_root true >/dev/null 2>&1 ||
@@ -208,21 +193,19 @@ install_check_board() {
 }
 
 target_install() {
-	local host="${1:-}" reboot=0 dry=0 check=0 restore=0 name="" rel stamp work backup tmp running n
-	INSTALL_PORT=22 INSTALL_WAIT=360
+	local host="${1:-}" reboot=0 check=0 restore=0 name="" rel stamp work backup tmp running n
+	INSTALL_WAIT=360
 
 	case "${host}" in ""|all|-*) install_usage ;; esac
 	shift
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--reboot)     reboot=1 ;;
-			--dry-run)    dry=1 ;;
 			--check)      check=1 ;;
 			--restore)    restore=1
 			              case "${2:-}" in ""|--*) ;; *) name="$2"; shift ;; esac ;;
 			--password)   [ $# -ge 2 ] || install_usage; export SSHPASS="$2"; shift ;;
 			--password=*) export SSHPASS="${1#*=}" ;;
-			--port)       [ $# -ge 2 ] || install_usage; INSTALL_PORT="$2"; shift ;;
 			--wait)       [ $# -ge 2 ] || install_usage; INSTALL_WAIT="$2"; shift ;;
 			*)            install_usage ;;
 		esac
@@ -230,10 +213,8 @@ target_install() {
 	done
 	INSTALL_HOST="${host}"
 	[ -z "${SSHPASS:-}" ] || command -v sshpass >/dev/null 2>&1 || die "sshpass not installed: sudo apt install sshpass"
-	if [ "${dry}" = 0 ] || [ "${check}" = 1 ]; then
-		install_access
-		[ "${check}" = 0 ] || { echo "Login and sudo on ${host} work."; return 0; }
-	fi
+	install_access
+	[ "${check}" = 0 ] || { echo "Login and sudo on ${host} work."; return 0; }
 	[ "${restore}" = 0 ] || { install_restore "${name}" "${reboot}"; return; }
 
 	VERIFY_FOR_INSTALL=1 target_verify || die "verify failed: nothing was copied to ${host}"
@@ -245,8 +226,7 @@ target_install() {
 	INSTALL_TMP="${tmp}"
 	trap 'rm -rf "${INSTALL_TMP}"' EXIT
 	( cd "${DEPLOY_DIR}" &&
-	  find . -mindepth 1 \( -type f -o -type l \) ! -path "./${DEPLOY_MARKER}" -printf '%P\n' | sort |
-		install_filter "${tmp}/excluded.txt" > "${tmp}/files.txt" &&
+	  find . -mindepth 1 \( -type f -o -type l \) ! -path "./${DEPLOY_MARKER}" -printf '%P\n' | sort > "${tmp}/files.txt" &&
 	  { find usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null; true; } > "${tmp}/modules.txt" &&
 	  xargs -d '\n' -a "${tmp}/files.txt" sha256sum -- > "${tmp}/sha256.txt" &&
 	  tar -cf "${tmp}/payload.tar" --owner=0 --group=0 --numeric-owner -T "${tmp}/files.txt" ) || die "cannot pack ${DEPLOY_DIR}"
@@ -254,13 +234,6 @@ target_install() {
 	sed -i 's|  |  /|' "${tmp}/sha256.txt"
 	install_remote_script > "${tmp}/apply.sh"
 	echo "$(wc -l < "${tmp}/files.txt") files, $(du -h "${tmp}/payload.tar" | cut -f1); modules: $(tr '\n' ' ' < "${tmp}/modules.txt")"
-	[ ! -s "${tmp}/excluded.txt" ] || echo "Not copied (INSTALL_EXCLUDE): $(tr '\n' ' ' < "${tmp}/excluded.txt")"
-	if [ "${dry}" = 1 ]; then
-		sed 's/^/  /' "${tmp}/files.txt" | grep -v '^  usr/lib/modules/'
-		echo "  usr/lib/modules/...: $(grep -c '^usr/lib/modules/' "${tmp}/files.txt") files"
-		echo "Dry run: nothing was copied."
-		return 0
-	fi
 
 	stamp="$(date +%Y%m%d-%H%M%S)"
 	work="${INSTALL_HOME}/.rdk-install-${stamp}"
