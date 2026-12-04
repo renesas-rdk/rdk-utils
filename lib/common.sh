@@ -15,6 +15,13 @@ note_modified() {
 	[ -z "${RDK_NOTES:-}" ] || echo "$1: $2" >> "${RDK_NOTES}"
 }
 
+# Say what the user must do or know after this build. 'all' and the menu
+# repeat these lines at the end of a run.
+note_important() {
+	echo "Important: $*"
+	[ -z "${RDK_IMPORTANT:-}" ] || echo "$*" >> "${RDK_IMPORTANT}"
+}
+
 banner() {
 	echo '|============================================|'
 	printf '| %-42s |\n' "$*"

@@ -65,8 +65,9 @@ target_all() {
 		die "${BOARD}: host tools missing for 'all' (see ./build.sh doctor ${BOARD}); build single targets meanwhile"
 	# Each target that builds sources the user changed adds a line here.
 	mkdir -p "${WORKSPACE_DIR}" || exit 1
-	export RDK_NOTES="${WORKSPACE_DIR}/.modified"
+	export RDK_NOTES="${WORKSPACE_DIR}/.modified" RDK_IMPORTANT="${WORKSPACE_DIR}/.important"
 	: > "${RDK_NOTES}"
+	: > "${RDK_IMPORTANT}"
 	for t in "${ALL_TARGETS[@]}"; do
 		run_target "${t}" all || die "${BOARD}: '${t}' failed; the targets after it did not run"
 	done
@@ -75,6 +76,11 @@ target_all() {
 		echo
 		echo "This build used sources you changed in the workspace:"
 		sort -u "${RDK_NOTES}" | sed 's/^/  /'
+	fi
+	if [ -s "${RDK_IMPORTANT}" ]; then
+		echo
+		echo "Important:"
+		awk '!seen[$0]++' "${RDK_IMPORTANT}" | sed 's/^/  /'
 	fi
 }
 

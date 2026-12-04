@@ -28,10 +28,66 @@ kernel_tree_valid() {
 	[ -f "${KERNEL_DIR}/Makefile" ] && [ -d "${KERNEL_DIR}/arch/${ARCH}" ]
 }
 
+# Patches that hook_kernel_patches of the board asks for, by a board option
+# for example. The tool applies them to the work tree and keeps a copy of
+# each in .git/rdk-patches, so it can take them out again.
+kernel_patch_state() { echo "${KERNEL_DIR}/.git/rdk-patches"; }
+
+kernel_patch_files() { git -C "${KERNEL_DIR}" apply --numstat "$1" | cut -f3; }
+
+# Take the tool's patches out, so that git_ensure_rev sees only what the user
+# changed. The patched files are kept to give them their old time back.
+kernel_patches_unapply() {
+	local st p f
+	st="$(kernel_patch_state)"
+	[ -d "${st}" ] || return 0
+	rm -rf "${st}/files"
+	for p in $(ls -r "${st}"/*.patch 2>/dev/null); do
+		if git -C "${KERNEL_DIR}" apply -R --check "${p}" 2>/dev/null; then
+			for f in $(kernel_patch_files "${p}"); do
+				mkdir -p "${st}/files/$(dirname "${f}")" && cp -p "${KERNEL_DIR}/${f}" "${st}/files/${f}"
+			done
+			git -C "${KERNEL_DIR}" apply -R "${p}" || die "cannot take ${p##*/} out of ${KERNEL_DIR}"
+		elif ! git -C "${KERNEL_DIR}" apply --check "${p}" 2>/dev/null; then
+			# Neither applied nor absent: the user changed the same lines.
+			die "cannot take the kernel patch $(basename "${p}" | cut -d- -f2-) out of ${KERNEL_DIR}: your changes touch the same lines ($(kernel_patch_files "${p}" | tr '\n' ' '))"
+		fi
+		rm -f "${p}"
+	done
+}
+
+kernel_patches_apply() {
+	local st p f n=0 list
+	st="$(kernel_patch_state)"
+	declare -F hook_kernel_patches >/dev/null || return 0
+	list="$(hook_kernel_patches)" || die "hook_kernel_patches failed"
+	if [ -n "${list}" ] && [ -z "${KERNEL_REV}" ]; then
+		echo "Kernel patches not applied, because KERNEL_REV is empty and the tree builds as it is:"
+		printf '  %s\n' ${list}
+		list=""
+	fi
+	for p in ${list}; do
+		[ -f "${p}" ] || die "kernel patch ${p} not found"
+		git -C "${KERNEL_DIR}" apply --check "${p}" 2>/dev/null ||
+			die "the kernel patch ${p##*/} does not apply to ${KERNEL_DIR}. Your changes may touch the same lines ($(kernel_patch_files "${p}" | tr '\n' ' '))"
+		git -C "${KERNEL_DIR}" apply "${p}" || die "cannot apply ${p##*/}"
+		mkdir -p "${st}" && cp "${p}" "${st}/$(printf '%02d' "${n}")-${p##*/}" || die "cannot write ${st}"
+		n=$((n + 1))
+		echo "Kernel patch applied: ${p##*/}"
+		# A file that is the same as before keeps its time, so make does not rebuild.
+		for f in $(kernel_patch_files "${p}"); do
+			! cmp -s "${st}/files/${f}" "${KERNEL_DIR}/${f}" 2>/dev/null || touch -r "${st}/files/${f}" "${KERNEL_DIR}/${f}"
+		done
+	done
+	rm -rf "${st}/files"
+}
+
 kernel_ensure_src() {
+	! kernel_tree_valid || kernel_patches_unapply
 	git_ensure_rev "${KERNEL_DIR}" "${KERNEL_URL}" "${KERNEL_BRANCH}" "${KERNEL_REV}" \
 		"Linux kernel" || exit 1
 	kernel_tree_valid || die "${KERNEL_DIR} does not look like a kernel tree (no Makefile or arch/${ARCH})"
+	kernel_patches_apply
 }
 
 # The release the configured tree builds, as "uname -r" prints it.
@@ -205,6 +261,8 @@ target_kernel() {
 			;;
 		reset-src)
 			git_reset_tree "${KERNEL_DIR}" "Linux kernel" || exit 1
+			# The patches of the tool went with the reset. The next build applies them again.
+			rm -rf "$(kernel_patch_state)"
 			return 0
 			;;
 		all|defconfig|menuconfig|image|dtbs|modules|install|modules-install) ;;

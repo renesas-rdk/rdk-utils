@@ -95,7 +95,7 @@ menu_dialog() {
 # shows the text as passed and keeps line breaks and runs of spaces.
 menu_dlg() {
 	menu_dialog --title " ${MENU_TITLE:-rdk-utils} " --backtitle "rdk-utils in ${RDK_ROOT}   (keys or mouse)" \
-		--cr-wrap --no-collapse "$@" 3>&1 1>&2 2>&3
+		--cr-wrap --no-collapse --colors "$@" 3>&1 1>&2 2>&3
 }
 
 # Go back to the shell's screen. Without the alternate screen, dialog drew its
@@ -349,11 +349,14 @@ menu_run_bg() {
 
 # Tell the user how a background run ended. On failure, offer the log.
 menu_result() {
-	local rc="$1" log="$2" step view why text mod
+	local rc="$1" log="$2" step view why text mod imp
 	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
 	# Sources the user changed in the workspace, which this run built.
 	mod="$(grep -a '^Modified source: ' "${log}" | sed 's/^Modified source: //; s/: .*//' | sort -u | paste -sd, | sed 's/,/, /g')"
 	[ -z "${mod}" ] || mod="$(menu_kv "Modified" "${mod} (built with your changes)")\n"
+	# What the user has to do after this build, in bold red.
+	imp="$(grep -a '^Important: ' "${log}" | awk '!seen[$0]++' | tr -cd '[:print:]\n' | sed 's/\\/\\\\/g; s/^Important: /\\\\Zb\\\\Z1Important:\\\\Zn /')"
+	[ -z "${imp}" ] || mod+="\n${imp}\n\n"
 	if [ "${MENU_STOPPED:-0}" = 1 ]; then
 		text="Stopped by you.\n\n$(menu_kv Command "${MENU_LINE}")\n"
 		[ -z "${step}" ] || text+="$(menu_kv "Stopped in" "${step}")\n"
@@ -573,7 +576,7 @@ menu_ask_install() {
 # The settings of the board menu, which are the board, the kernel type and the
 # board options. Changes the caller's variant and opt. Returns 10 to switch board.
 menu_settings() {
-	local items pick o name v choices=() many
+	local items pick o name v choices=() descs=() many i
 	many="$(board_names | wc -l)"
 	while :; do
 		items=()
@@ -602,7 +605,8 @@ menu_settings() {
 					[ "$(rec_field "${o}" 1)" = "${name}" ] || continue
 					items=()
 					IFS=',' read -r -a choices <<< "$(rec_field "${o}" 4)"
-					for v in "${choices[@]}"; do items+=("${v}" ""); done
+					IFS=',' read -r -a descs <<< "$(rec_field "${o}" 5)"
+					for i in "${!choices[@]}"; do items+=("${choices[i]}" "${descs[i]:-}"); done
 					v="$(MENU_TITLE="Settings: ${name}" menu_list "$(rec_field "${o}" 2)" --default-item "${opt[${name}]}" \
 						--cancel-label "Back" -- "${items[@]}")" || continue
 					opt["${name}"]="${v}"

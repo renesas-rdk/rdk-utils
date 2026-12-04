@@ -136,6 +136,9 @@ OPTIONS=("MY_RAM|RAM size of the board|8g|8g,16g")
 MY_RAM=8g
 ```
 
+A fifth field gives the menu one text per choice, as in
+`"MY_RAM|RAM size of the board|8g|8g,16g|the small board,the large board"`.
+
 ### Checks of your own in `verify`
 
 In `board.sh`:

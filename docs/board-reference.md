@@ -68,7 +68,7 @@ logic. A record separates its fields with `|`.
 | `ALL_TARGETS=(...)` | what `all` and `clean` run, in order. The default is `kernel modules boot deploy` |
 | `BOOT_TARGETS=(...)` | what `boot` runs, in order |
 | `MODULES=(...)` | build order of `modules/*.sh`. The default is alphabetical |
-| `OPTIONS=("<VAR>\|<description>\|<default>\|<choice>,<choice>")` | environment variables that the menu offers. Also set the default as `VAR=...` |
+| `OPTIONS=("<VAR>\|<description>\|<default>\|<choice>,<choice>\|<text>,<text>")` | environment variables that the menu offers. Also set the default as `VAR=...`. The last field is optional and gives the menu one text per choice |
 | `HOST_TOOLS=(...)` | extra commands that `doctor` checks |
 | `HOST_HEADERS=("<header>\|<package>")` | extra C headers that `doctor` checks |
 | `HOST_PYTHON=("<module>\|<package>")` | extra python3 modules that `doctor` checks |
@@ -131,10 +131,20 @@ Targets and modules can call these library functions: `note_modified <label>
 these functions:
 
 ```bash
+hook_kernel_patches                            # prints the patch files the kernel tree needs now
 hook_kernel_installed <staging_dir> <release>  # after make modules_install (extra conf, firmware)
 hook_deploy <deploy_dir> <release>             # after all deploy_<target> hooks
 hook_verify <deploy_dir> <release> <want_rt>   # board checks of 'verify'
 ```
+
+The `kernel` target applies the patches that `hook_kernel_patches` prints to
+the work tree, and takes out the ones it applied before and that the hook no
+longer prints. A board uses this for a patch that depends on a board option.
+The tool does not report these patches as changes of the user.
+
+Any target or hook can call `note_important "<text>"` for something the user
+must do after the build. The line shows as `Important: <text>`, `all` repeats
+it at the end, and the menu shows it in the result box.
 
 `hook_verify` reports with `verify_ok`, `verify_fail`, `verify_note` and
 `verify_section`. `verify_kernel_image <Image> <label> <release> <want_rt>`
