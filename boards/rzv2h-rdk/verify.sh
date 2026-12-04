@@ -40,10 +40,10 @@ hook_verify() {
 	for m in "${MODULES[@]}"; do
 		if [ -f "${dest}/usr/lib/modules/${rel}/extra/${m}.ko" ]; then
 			verify_ok "extra/${m}.ko"
-		elif module_missing_source "${m}" >/dev/null; then
+		elif deploy_left_out "${m}"; then
 			verify_skip "extra/${m}.ko is not in this build, because the vendor tarball is missing"
 		else
-			verify_fail "extra/${m}.ko not built (./build.sh ${BOARD} modules)"
+			verify_fail "extra/${m}.ko not built. Run: ./build.sh ${BOARD} modules${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}, then deploy"
 		fi
 	done
 }

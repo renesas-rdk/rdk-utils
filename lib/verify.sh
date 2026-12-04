@@ -13,6 +13,30 @@ verify_skip()    { echo "  skip  $*"; }
 verify_note()    { echo "        $*"; }
 verify_section() { echo; echo "$*"; }
 
+# True when the deploy tree was built without module <name>, because its
+# vendor tarball was missing.
+deploy_left_out() {
+	case " $(deploy_info "left out") " in *" $1 "*) return 0 ;; esac
+	return 1
+}
+
+# The device trees in <dest>/boot/dtb are the ones of the kernel tree, so a
+# tree deployed before the last kernel build fails.
+verify_dtbs() {
+	local dest="$1" src="${KERNEL_DIR}/arch/${ARCH}/boot/dts" f stale="" n=0
+	[ -d "${dest}/boot/dtb" ] && [ -d "${src}" ] || return 0
+	while IFS= read -r f; do
+		n=$((n + 1))
+		cmp -s "${dest}/boot/dtb/${f}" "${src}/${f}" || stale+=" $(basename "${f}")"
+	done < <(cd "${dest}/boot/dtb" && find . -type f -printf '%P\n' | sort)
+	[ "${n}" -gt 0 ] || return 0
+	if [ -z "${stale}" ]; then
+		verify_ok "the ${n} device trees are the ones of the current kernel build"
+	else
+		verify_fail "device trees differ from the kernel build:${stale}. Run: ./build.sh ${BOARD} deploy${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
+	fi
+}
+
 # A field of deploy-info.txt, whose lines are "key: value".
 deploy_info() {
 	sed -n "s/^$1: *//p" "${DEPLOY_DIR}/${DEPLOY_MARKER}" 2>/dev/null
@@ -53,7 +77,7 @@ verify_kernel_image() {
 		if cmp -s "${tree}" "${img}"; then
 			verify_ok "${label} is the current kernel build"
 		else
-			verify_fail "${label} differs from ${tree}: rebuild and deploy again"
+			verify_fail "${label} differs from ${tree}. Run: ./build.sh ${BOARD}${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
 		fi
 	fi
 }
@@ -105,7 +129,7 @@ target_verify() {
 	variant_is_rt && want_rt=1
 
 	verify_section "Deploy tree ${dest}"
-	[ -f "${dest}/${DEPLOY_MARKER}" ] || die "no deploy tree in ${dest}; run './build.sh ${BOARD}${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}} deploy'"
+	[ -f "${dest}/${DEPLOY_MARKER}" ] || die "no deploy tree in ${dest}. Build one with: ./build.sh ${BOARD}${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
 	rel="$(deploy_info release)"
 	v="$(deploy_info variant)"
 	[ "$(deploy_info board)" = "${BOARD}" ] && verify_ok "board ${BOARD}" ||
@@ -123,6 +147,7 @@ target_verify() {
 		if [ -f "${dest}/boot/Image" ]; then
 			verify_section "Kernel"
 			verify_kernel_image "${dest}/boot/Image" boot/Image "${rel}" "${want_rt}"
+			verify_dtbs "${dest}"
 		fi
 		verify_module_tree "${dest}" "${rel}" "${want_rt}"
 	fi

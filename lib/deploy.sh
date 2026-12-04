@@ -26,7 +26,7 @@ deploy_run_hook() {
 
 target_deploy() {
 	local dest="${DEPLOY_DIR}" kbuild="${KERNEL_DIR}" image rel="" banner_line="" kernel_ok=0 modules_ok=0
-	local want_rt=0 config_rt image_rt magic ko bad t g n f modsrc="" frags=()
+	local want_rt=0 config_rt image_rt magic ko bad t g n f modsrc="" frags=() left=""
 
 	[ -z "${1:-}" ] || [ "$1" = all ] || die "deploy: unknown sub-command '$1'"
 	image="${kbuild}/arch/${ARCH}/boot/Image"
@@ -85,6 +85,11 @@ target_deploy() {
 		deploy_skip "modules: they go with the kernel"
 	fi
 
+	# Without a kernel for this variant there is nothing to deploy. Stop before
+	# the tree of an earlier deploy is removed.
+	[ "${kernel_ok}" = 1 ] ||
+		die "nothing to deploy, because no kernel is built for the $([ "${want_rt}" = 1 ] && echo PREEMPT_RT || echo standard) kernel type. ${dest} is left as it was. Build the kernel with: ./build.sh ${BOARD} kernel${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
+
 	# Recreate the tree on every run, so it holds only what is built now.
 	if [ -e "${dest}" ]; then
 		[ -f "${dest}/${DEPLOY_MARKER}" ] ||
@@ -141,10 +146,15 @@ target_deploy() {
 	for t in $(target_names); do
 		deploy_run_hook "${t}" "${dest}" "${rel}" || die "deploy_${t} failed"
 	done
-	# Files that hook_deploy always adds, such as a template, are not a build.
-	if [ "${kernel_ok}" = 0 ] && [ -z "$(ls -A "${dest}/boot")" ]; then
-		rm -rf "${dest}"
-		die "nothing built to deploy"
+	# The modules that the build left out for want of a vendor tarball. verify
+	# and install read the list from the tree, not from what is on this PC now.
+	if [ "${modules_ok}" = 1 ]; then
+		for t in $(module_names); do
+			[ ! -f "${dest}/usr/lib/modules/${rel}/$(module_ko_path "${t}")" ] || continue
+			module_missing_source "${t}" >/dev/null || continue
+			left+="${left:+ }${t}"
+			deploy_skip "module ${t}: not in this build, because its vendor tarball is missing"
+		done
 	fi
 	if declare -F hook_deploy >/dev/null; then
 		hook_deploy "${dest}" "${rel}" || die "hook_deploy failed"
@@ -160,6 +170,7 @@ release:        ${rel:-not deployed}
 kernel source:  ${KERNEL_DIR} ($(git -C "${KERNEL_DIR}" describe --always --dirty 2>/dev/null || echo unknown))
 Image:          ${banner_line:-not deployed}
 modules:        $([ "${modules_ok}" = 1 ] && echo "${modsrc}" || echo "not deployed")
+left out:       ${left:-none}
 EOF
 
 	echo

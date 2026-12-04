@@ -45,8 +45,8 @@ hook_deploy() {
 	rz_ipl_important || return 1
 	[ -n "${rel}" ] && [ -d "${dest}/usr/lib/modules/${rel}" ] || return 0
 	for m in "${MODULES[@]}"; do
-		[ -f "${dest}/usr/lib/modules/${rel}/extra/${m}.ko" ] ||
-			echo "Skip: modules: ${m}.ko not built (./build.sh ${BOARD} modules)" >&2
+		[ -f "${dest}/usr/lib/modules/${rel}/extra/${m}.ko" ] || module_missing_source "${m}" >/dev/null ||
+			echo "Skip: modules: ${m}.ko not built. Run: ./build.sh ${BOARD} modules${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}" >&2
 	done
 }
 

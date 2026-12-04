@@ -10,7 +10,7 @@ rcar_verify_fit() {
 
 	verify_section "fitImage"
 	if [ ! -f "${fit}" ]; then
-		verify_fail "no boot/fitImage (run: ./build.sh ${BOARD} boot, then deploy)"
+		verify_fail "no boot/fitImage. Run: ./build.sh ${BOARD} fitimage${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}, then deploy"
 		return
 	fi
 	if ! listing="$(mkimage -l "${fit}" 2>&1)"; then
@@ -67,7 +67,7 @@ rcar_verify_initramfs() {
 	magic="$(modinfo -F vermagic "${tmp}/pcie-rcar-gen4.ko" 2>/dev/null)"
 	case "${magic}" in
 		"${rel} "*) verify_ok "pcie-rcar-gen4.ko is built for ${rel}" ;;
-		*) verify_fail "pcie-rcar-gen4.ko vermagic '${magic}' (run: ./build.sh ${BOARD} boot)" ;;
+		*) verify_fail "pcie-rcar-gen4.ko vermagic '${magic}'. Run: ./build.sh ${BOARD} fitimage${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}, then deploy" ;;
 	esac
 }
 
