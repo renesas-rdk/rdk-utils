@@ -105,6 +105,26 @@ and the fragments of the variant.
 - A changed `.config` belongs to the variant it was made for. A build with
   another variant stops with an error.
 
+You can also change the options by hand in the defconfig file. This keeps
+the change in a file that you can commit and share.
+
+1. Find the file. `DEFCONFIG` in `boards/<board>/board.conf` names it, and it
+   is in `workspace/<board>/linux/arch/arm64/configs/`. The board's fragment,
+   `KERNEL_CONFIG_FRAGMENT`, is in the same directory when the board has one.
+2. Add, change or remove lines such as `CONFIG_FOO=y`, `CONFIG_FOO=m` or
+   `# CONFIG_FOO is not set`.
+3. Run `./build.sh <board> kernel`. The tool writes `.config` again from the
+   file. The build prints `Modified source: ...`, because you changed the
+   kernel tree.
+
+Two rules apply.
+
+- After `menuconfig` or an edit of `.config`, the tool keeps that `.config`
+  and does not read the defconfig file. Run `./build.sh <board> kernel
+  defconfig` first.
+- `kernel reset-src` discards your change to the defconfig file. Commit it
+  in the kernel tree, or keep a copy.
+
 ### modules
 
 `all` fetches, patches and builds the modules, stages them next to the
