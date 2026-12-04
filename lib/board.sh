@@ -44,12 +44,15 @@ rec_field() {
 	echo "${f[$(($2 - 1))]:-}"
 }
 
+# The words of an option value, sorted, on one line.
+opt_words() { tr -s ' ' '\n' <<<"$1" | sed '/^$/d' | sort | paste -sd' '; }
+
 # Load board <name>. Read board.conf, take the board options from the
 # environment, set the path layout, then source boards/<name>/board.sh.
 # Everything else in board.conf is fixed. The paths are fixed below
 # WORKSPACE_ROOT, which is the one path the environment may set.
 board_load() {
-	local name="$1" v o
+	local name="$1" v o c w
 	local -A env_saved=()
 
 	board_exists "${name}" || die "unknown board '${name}'. Boards: $(board_names | tr '\n' ' ')"
@@ -75,10 +78,10 @@ board_load() {
 	for o in "${OPTIONS[@]}"; do
 		v="$(rec_field "${o}" 1)"
 		[ -z "${env_saved[${v}]+x}" ] || printf -v "${v}" '%s' "${env_saved[${v}]}"
-		case ",$(rec_field "${o}" 4)," in
-			,, | *",${!v},"*) ;;
-			*) die "${v}='${!v}' is not a choice of board ${name}. Choices: $(rec_field "${o}" 4 | sed 's/,/, /g')" ;;
-		esac
+		# A choice of several words is the same in any order.
+		c="$(rec_field "${o}" 4)"
+		[ -z "${c}" ] || tr ',' '\n' <<<"${c}" | while IFS= read -r w; do opt_words "${w}"; done | grep -xF "$(opt_words "${!v}")" >/dev/null ||
+			die "${v}='${!v}' is not a choice of board ${name}. Choices: ${c//,/, }"
 	done
 
 	[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=("${ALL_TARGETS[@]}")
