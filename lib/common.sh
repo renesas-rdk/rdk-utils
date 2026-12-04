@@ -218,12 +218,15 @@ git_ensure_rev() {
 # Discard the changes to the source in <dir>: changed files go back to the
 # current commit and new files are removed. Files that git ignores stay, which
 # keeps the kernel .config and the build.
+# Each further argument is a pattern of new files to keep.
 git_reset_tree() {
-	local dir="$1" label="$2"
+	local dir="$1" label="$2" keep=() p
+	shift 2
+	for p in "$@"; do keep+=(-e "${p}"); done
 
 	[ -d "${dir}/.git" ] || { echo "Error: ${dir} is not a git clone" >&2; return 1; }
 	echo "${label}: discarding the source changes, back to $(git -C "${dir}" rev-parse --short HEAD)"
 	git -C "${dir}" reset -q &&
 		git -C "${dir}" checkout -q . &&
-		git -C "${dir}" clean -q -fd
+		git -C "${dir}" clean -q -fd "${keep[@]}"
 }

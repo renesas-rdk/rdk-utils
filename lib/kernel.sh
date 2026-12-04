@@ -252,7 +252,9 @@ target_kernel() {
 			return 0
 			;;
 		reset-src)
-			git_reset_tree "${KERNEL_DIR}" "Linux kernel" || exit 1
+			# The out-of-tree modules put their headers and symbol lists into
+			# include/. They are build output, and the modules need them.
+			git_reset_tree "${KERNEL_DIR}" "Linux kernel" '/include/*.h' '/include/*.symvers' || exit 1
 			# The patches of the tool went with the reset. The next build applies them again.
 			rm -rf "$(kernel_patch_state)"
 			return 0
