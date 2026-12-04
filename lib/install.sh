@@ -101,6 +101,61 @@ echo "installed and checked $(wc -l < "$W/files.txt") files"
 EOF
 }
 
+# The symbols that the kernel and the modules of the deploy tree export.
+install_exports() {
+	local rel="$1" ko
+	cut -f2 "${KERNEL_DIR}/Module.symvers"
+	find "${DEPLOY_DIR}/usr/lib/modules/${rel}" -name '*.ko' ! -path '*/kernel/*' -print0 |
+		xargs -0 -r "${CROSS_COMPILE}nm" 2>/dev/null | sed -n 's/.* __ksymtab_//p'
+}
+
+# A module that this build left out for want of its vendor tarball may be on
+# the board already. Keep that file when it fits the new kernel: the same
+# vermagic, and every symbol it needs is exported. The files go into the
+# payload in <tmp>, so the install puts them back. Sets INSTALL_KEPT.
+install_keep_modules() {
+	local rel="$1" tmp="$2" name p ko want got missing
+	INSTALL_KEPT=()
+
+	want="$(find "${DEPLOY_DIR}/usr/lib/modules/${rel}" -name '*.ko' -print -quit | xargs -r modinfo -F vermagic)"
+	for name in $(module_names); do
+		module_missing_source "${name}" >/dev/null || continue
+		p="usr/lib/modules/${rel}/$(module_ko_path "${name}")"
+		! grep -qxF "${p}" "${tmp}/files.txt" || continue
+		ko="${tmp}/keep/${p}"
+		mkdir -p "$(dirname "${ko}")" || exit 1
+		if ! install_ssh "cat '/${p}'" </dev/null > "${ko}" 2>/dev/null || [ ! -s "${ko}" ]; then
+			rm -f "${ko}"
+			echo "${name}: not in this build, and the board has no /${p} to keep"
+			continue
+		fi
+		got="$(modinfo -F vermagic "${ko}" 2>/dev/null)"
+		if [ "${got}" != "${want}" ]; then
+			rm -f "${ko}"
+			echo "${name}: not keeping the board's /${p}. It is built for \"${got}\", and this kernel is \"${want}\""
+			continue
+		fi
+		missing="$("${CROSS_COMPILE}nm" -u "${ko}" | awk '{print $NF}' | sort -u |
+			grep -vxFf <(install_exports "${rel}") | tr '\n' ' ')"
+		if [ -n "${missing}" ]; then
+			rm -f "${ko}"
+			echo "${name}: not keeping the board's /${p}. This kernel does not export: ${missing}"
+			continue
+		fi
+		echo "${name}: keeping the board's /${p}. Its vermagic and its symbols fit this kernel"
+		INSTALL_KEPT+=("${name}")
+		echo "${p}" >> "${tmp}/files.txt"
+		echo "$(sha256sum "${ko}" | cut -d' ' -f1)  /${p}" >> "${tmp}/sha256.txt"
+		tar -rf "${tmp}/payload.tar" --owner=0 --group=0 --numeric-owner --mode=644 -C "${tmp}/keep" "${p}" ||
+			die "cannot add ${p} to the payload"
+	done
+	[ "${#INSTALL_KEPT[@]}" -gt 0 ] || return 0
+	# depmod on the board lists the kept modules, so its output differs from
+	# the one in the deploy tree.
+	sed -i "\\|  /usr/lib/modules/${rel}/modules\\.|d" "${tmp}/sha256.txt"
+	note_important "The board keeps its own ${INSTALL_KEPT[*]}. No build made that module for this kernel. Only its vermagic and its symbols were checked."
+}
+
 # Reboot the board and wait until it is back. <hint> ends the error message.
 install_reboot() {
 	local bootid
@@ -189,12 +244,21 @@ install_check_board() {
 			fi
 		done < "${f}"
 	done
+	# A module that was kept from the board has to load on the new kernel.
+	for m in "${INSTALL_KEPT[@]}"; do
+		if install_root "modprobe '${m}'" >/dev/null 2>&1; then
+			echo "  ok    ${m}, kept from the board, loads on this kernel"
+		else
+			echo "  FAIL  ${m}, kept from the board, does not load on this kernel"
+			rc=1
+		fi
+	done
 	return "${rc}"
 }
 
 target_install() {
 	local host="${1:-}" reboot=0 check=0 restore=0 name="" rel stamp work backup tmp running n
-	INSTALL_WAIT=360
+	INSTALL_WAIT=360 INSTALL_KEPT=()
 
 	case "${host}" in ""|all|-*) install_usage ;; esac
 	shift
@@ -232,6 +296,7 @@ target_install() {
 	  tar -cf "${tmp}/payload.tar" --owner=0 --group=0 --numeric-owner -T "${tmp}/files.txt" ) || die "cannot pack ${DEPLOY_DIR}"
 	# sha256sum on the board runs from /.
 	sed -i 's|  |  /|' "${tmp}/sha256.txt"
+	install_keep_modules "${rel}" "${tmp}"
 	install_remote_script > "${tmp}/apply.sh"
 	echo "$(wc -l < "${tmp}/files.txt") files, $(du -h "${tmp}/payload.tar" | cut -f1); modules: $(tr '\n' ' ' < "${tmp}/modules.txt")"
 

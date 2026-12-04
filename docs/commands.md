@@ -188,7 +188,9 @@ What `install` does, in order:
    board that it will replace, and the whole `/usr/lib/modules/<release>`.
    It changes nothing on the board when the backup fails.
 5. Removes `/usr/lib/modules/<release>` on the board, extracts the files,
-   runs `depmod` and compares the checksum of every file.
+   runs `depmod` and compares the checksum of every file. A module that the
+   build left out for want of its vendor tarball stays on the board when it
+   fits the new kernel; see your board page.
 6. With `--reboot`: reboots the board, waits for it, and checks what it runs.
 
 | Option | Effect |

@@ -245,6 +245,17 @@ module_missing_source() {
 	)
 }
 
+# Where the .ko of module <name> is, below usr/lib/modules/<release>.
+module_ko_path() {
+	(
+		MOD_NAME="$1"
+		mod_defaults
+		# shellcheck disable=SC1090
+		source "${BOARD_DIR}/modules/$1.sh" >/dev/null 2>&1 || exit 1
+		echo "${MOD_INSTALL_DIR}/$(basename "${MOD_KO:-$1.ko}")"
+	)
+}
+
 # Holds the banner of the kernel build that all modules were last built against.
 mod_kernel_stamp() { echo "${KERNEL_MODULES_OUTPUT_DIR}/.ext-modules-$1"; }
 

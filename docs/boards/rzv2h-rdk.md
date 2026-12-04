@@ -97,8 +97,18 @@ Without the tarballs, the build leaves those two modules out:
 - `modules` prints `Skip: <module>: ... not found` for each, and the build
   goes on. It ends with a line `Important: ...` that names them.
 - `verify` prints `skip` for the two modules and does not fail.
-- `install` copies the build. The board then has no GPU driver and no video
-  codec driver, because `install` replaces the whole module tree.
+- `install` keeps the `mali_kbase.ko` and `uvcs_drv.ko` that the board
+  already has, if they fit the new kernel. It checks that their vermagic is
+  the one of this kernel and that the kernel exports every symbol they need.
+  After `--reboot` it loads them and prints `ok` or `FAIL`.
+- A file that does not fit is not kept, and `install` says why. The board
+  then has no GPU driver or no video codec driver.
+- `install` on a board without those files, or with `--variant preempt-rt`
+  on a board that has only the standard ones, also leaves the board without
+  the two drivers.
+
+The check cannot see a change inside a kernel structure. If you changed the
+kernel configuration a lot, get the tarballs and build the two modules.
 
 ### Host packages
 
