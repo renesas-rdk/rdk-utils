@@ -242,15 +242,13 @@ target_kernel() {
 	local sub="${1:-all}"
 
 	case "${sub}" in
-		clean|distclean)
+		clean)
 			# Without a tree there is nothing to clean. Do not clone one for it.
 			if ! kernel_tree_valid; then
 				echo "No kernel source at ${KERNEL_DIR}, nothing to clean"
 				return 0
 			fi
-			kmake "${sub}" || exit 1
-			# distclean removes .config, so the stamp describes nothing any more.
-			[ "${sub}" = clean ] || rm -f "${KERNEL_DIR}/${KCONFIG_STAMP}" "${KERNEL_DIR}/${KCONFIG_INPUTS}"
+			kmake clean || exit 1
 			return 0
 			;;
 		reset-src)
@@ -259,7 +257,7 @@ target_kernel() {
 			rm -rf "$(kernel_patch_state)"
 			return 0
 			;;
-		all|defconfig|menuconfig|image|dtbs|modules|install|modules-install) ;;
+		all|defconfig|menuconfig) ;;
 		*) die "kernel: unknown sub-command '${sub}' (one of: $(target_subs kernel))" ;;
 	esac
 
@@ -309,10 +307,7 @@ target_kernel() {
 			esac
 			if kernel_config_customized; then echo "Kernel configuration changed; the following builds keep it."; fi
 			;;
-		image)   kernel_config_ensure; kernel_image ;;
-		dtbs)    kernel_config_ensure; kernel_dtbs ;;
-		modules) kernel_build_all ;;
-		all|install|modules-install)
+		all)
 			kernel_build_all
 			kernel_modules_install
 			echo "Built kernel release: $(cat "${KERNEL_DIR}/include/config/kernel.release")"

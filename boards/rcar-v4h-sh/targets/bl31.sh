@@ -1,8 +1,6 @@
 # shellcheck shell=bash
 # TF-A BL31 (bl31-sparrow-hawk.{bin,elf,srec}), loaded by every FIT configuration.
 
-# Fetches only the pinned commit by default, and the full history with
-# GIT_SHALLOW=0.
 bl31_fetch() {
 	git_ensure_rev "${TFA_SRC_DIR}" "${TFA_URL}" "${TFA_SRCREV}" arm-trusted-firmware
 }
@@ -55,8 +53,8 @@ target_bl31() {
 	echo "Output directory: ${TFA_OUTPUT_DIR}"
 	case "${1:-all}" in
 		all)   bl31_build ;;
-		fetch) bl31_fetch || die "arm-trusted-firmware fetch failed" ;;
 		clean) bl31_clean ;;
-		*)     die "bl31: unknown sub-command '$1' (one of: all fetch clean)" ;;
+		reset-src) git_reset_tree "${TFA_SRC_DIR}" arm-trusted-firmware || exit 1 ;;
+		*)     die "bl31: unknown sub-command '$1' (one of: all clean reset-src)" ;;
 	esac
 }

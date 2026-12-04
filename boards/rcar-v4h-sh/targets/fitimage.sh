@@ -156,7 +156,7 @@ target_fitimage() {
 	case "${1:-all}" in
 		# The kernel and modules targets run before boot in 'all'. Assemble from
 		# that build instead of building it again.
-		all|image) fitimage_build ;;
+		all) fitimage_build ;;
 		clean)
 			if [ -d "${FIT_OUTPUT_DIR}" ]; then
 				echo "Removing ${FIT_OUTPUT_DIR}"

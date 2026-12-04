@@ -6,7 +6,7 @@
 # This target owns UBOOT_SRC_DIR. It uses only a new or empty directory, or a
 # clone it marked as its own, and refuses a clone from somewhere else. A build checks out UBOOT_SRCREV and applies the
 # patches, unless the tree was changed since the last time it did that. A
-# changed tree is built as it is, with a note. Only 'uboot fetch' goes back to
+# changed tree is built as it is, with a note. Only 'uboot reset-src' goes back to
 # a clean checkout. A build with nothing changed since the last one is skipped.
 
 UBOOT_PATCH_DIR="${BOARD_DIR}/patches/u-boot"
@@ -150,7 +150,7 @@ uboot_build() {
 
 	uboot_check_tools
 	case "$(uboot_tree_kind)" in
-		modified) note_modified "u-boot" "changed since it was patched, built as it is, in ${UBOOT_SRC_DIR} ('uboot fetch' discards the changes)" ;;
+		modified) note_modified "u-boot" "changed since it was patched, built as it is, in ${UBOOT_SRC_DIR} ('uboot reset-src' discards the changes)" ;;
 		patched)  echo "u-boot: ${UBOOT_SRC_DIR} is at ${UBOOT_SRCREV} with the current patches" ;;
 		*)        uboot_prepare ;;
 	esac
@@ -219,7 +219,7 @@ uboot_remove_artifacts() {
 
 uboot_clean() {
 	# The build is out of tree, so the source needs no cleaning. Only 'uboot
-	# fetch' resets it.
+	# reset-src' resets it.
 	if [ -f "${UBOOT_BUILD_DIR}/${UBOOT_BUILD_MARK}" ]; then
 		echo "Removing ${UBOOT_BUILD_DIR}"
 		rm -rf "${UBOOT_BUILD_DIR:?}"
@@ -240,8 +240,8 @@ target_uboot() {
 	echo "Output directory: ${UBOOT_OUTPUT_DIR}"
 	case "${1:-all}" in
 		all)   uboot_build ;;
-		fetch) uboot_prepare ;;
 		clean) uboot_clean ;;
-		*)     die "uboot: unknown sub-command '$1' (one of: all fetch clean)" ;;
+		reset-src) uboot_prepare ;;
+		*)     die "uboot: unknown sub-command '$1' (one of: all clean reset-src)" ;;
 	esac
 }

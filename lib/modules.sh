@@ -126,7 +126,7 @@ mod_fetch() {
 
 # Fetch only when the source is missing or not at the pin. A tree that is
 # already patched stays as it is. A build never resets a tree with the user's
-# work in it. Only 'modules fetch' does.
+# work in it. Only 'modules reset-src' does.
 mod_ensure_src() {
 	local n=0 what=""
 	if mod_is_fetched; then
@@ -145,7 +145,7 @@ mod_ensure_src() {
 		echo "Error: module ${MOD_NAME} in ${MOD_SRC_DIR} has your changes, and it is not" >&2
 		echo "       based on the pinned ${MOD_REV}." >&2
 		echo "       Nothing was changed. Either rebase your work onto the pinned commit, or" >&2
-		echo "       discard it with './build.sh ${BOARD} modules fetch ${MOD_NAME}'." >&2
+		echo "       discard it with './build.sh ${BOARD} modules reset-src ${MOD_NAME}'." >&2
 		exit 1
 	else
 		mod_fetch
@@ -165,7 +165,7 @@ mod_build() {
 	mod_require_kernel
 	for dep in "${MOD_DEPENDS[@]}"; do
 		[ -f "${KERNEL_DIR}/include/${dep}.symvers" ] ||
-			die "${MOD_NAME} links against ${dep}, which is not built: ./build.sh ${BOARD} modules build ${dep}"
+			die "${MOD_NAME} links against ${dep}, which is not built: ./build.sh ${BOARD} modules all ${dep}"
 	done
 	mod_ensure_src
 	echo "--- building ${MOD_NAME}"
@@ -242,9 +242,9 @@ target_modules() {
 	shift || true
 
 	case "${sub}" in
-		all|install) sub=install ;;
+		all) sub=install ;;
 		reset-src) sub=fetch ;;
-		build|fetch|clean) ;;
+		clean) ;;
 		*) die "modules: unknown sub-command '${sub}' (one of: $(target_subs modules))" ;;
 	esac
 	if [ $# -gt 0 ]; then

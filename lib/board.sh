@@ -6,8 +6,8 @@
 # lists them in TARGETS like any other target. An empty field in its record
 # takes the value from here.
 declare -gA BUILTIN_TARGET_SUBS=(
-	[kernel]="all defconfig menuconfig image dtbs modules install clean distclean reset-src"
-	[modules]="all build fetch clean"
+	[kernel]="all menuconfig defconfig clean reset-src"
+	[modules]="all clean reset-src"
 	[boot]="all clean"
 	[deploy]="all clean"
 	[all]=""

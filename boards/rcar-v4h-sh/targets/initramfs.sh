@@ -96,9 +96,8 @@ target_initramfs() {
 	echo "Source directory: ${INITRAMFS_SRC_DIR}"
 	echo "Output directory: ${INITRAMFS_OUTPUT_DIR}"
 	case "${1:-all}" in
-		all|image) require_kernel_tree; initramfs_busybox; initramfs_stage; initramfs_image ;;
-		busybox)   initramfs_busybox ;;
-		clean)     initramfs_clean ;;
-		*)         die "initramfs: unknown sub-command '$1' (one of: all image busybox clean)" ;;
+		all)   require_kernel_tree; initramfs_busybox; initramfs_stage; initramfs_image ;;
+		clean) initramfs_clean ;;
+		*)     die "initramfs: unknown sub-command '$1' (one of: all clean)" ;;
 	esac
 }

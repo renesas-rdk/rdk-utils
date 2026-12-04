@@ -188,20 +188,11 @@ menu_list() {
 # What a sub-command does, for the "one part" list.
 declare -gA MENU_SUB_DESC=(
 	[all]="Build it"
-	[build]="Build without installing"
 	[clean]="Delete its build output"
-	[distclean]="Delete its build output and the kernel configuration"
-	[fetch]="Download the source again (local changes are lost)"
 	[reset-src]="Discard your changes to the source files"
 	[defconfig]="Reset the kernel configuration to the board default"
 	[menuconfig]="Edit the kernel configuration"
-	[image]="Kernel image only"
-	[dtbs]="Device trees only"
-	[modules]="Kernel image, device trees and in-tree modules"
-	[install]="Build and stage the in-tree modules"
-	[keep]="Rebuild the sources as they are, with local changes"
 	[force]="Discard local changes in the sources, then build"
-	[busybox]="Build busybox only"
 )
 
 # The stages of <target> for the progress screen. boot expands to the board's
