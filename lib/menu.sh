@@ -278,9 +278,17 @@ menu_run_bg() {
 	wait "${pid}"
 }
 
+# The "Output directory:" lines that <target> printed in <log>, not those of the
+# targets it ran on the way.
+menu_output_dirs() {
+	awk -v board="${BOARD}:" -v target="$2" '
+		$1 == "==>" && $2 == board { current = $3; next }
+		current == target && sub(/^Output directory: /, "") && !seen[$0]++' "$1"
+}
+
 # Tell the user how a background run ended. On failure, offer the log.
 menu_result() {
-	local rc="$1" log="$2" step view why text mod imp cc
+	local rc="$1" log="$2" step view why text mod imp cc dir dirs=""
 	step="$(grep -a "^==> ${BOARD}: " "${log}" | tail -n 1 | awk '{print $3}')"
 	# Sources the user changed in the workspace, which this run built.
 	mod="$(grep -a '^Modified source: ' "${log}" | sed 's/^Modified source: //; s/: .*//' | sort -u | paste -sd, | sed 's/,/, /g')"
@@ -307,6 +315,17 @@ menu_result() {
 				;;
 			all | deploy)
 				[ -z "$(menu_built)" ] || text+="$(menu_kv Built "$(menu_built)")\n$(menu_kv Output "$(menu_path "${DEPLOY_DIR}")")\n"
+				;;
+			*)
+				# One part, such as the IPL: where its files are.
+				case "${MENU_ARGS[2]:-all}" in
+					all | force)
+						while IFS= read -r dir; do
+							dirs+="${dirs:+$'\n'}$(menu_path "${dir}")"
+						done < <(menu_output_dirs "${log}" "${MENU_ARGS[1]}")
+						[ -z "${dirs}" ] || text+="$(menu_kv Output "${dirs}")\n"
+						;;
+				esac
 				;;
 		esac
 		text+="${mod}$(menu_kv Time "${MENU_TIME}")\n$(menu_kv Log "$(menu_path "${log}")")"

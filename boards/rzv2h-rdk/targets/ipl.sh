@@ -34,5 +34,7 @@ target_ipl() {
 	WORK_DIR="${IPL_WORK_DIR}" OUT_DIR="${IPL_OUT_DIR}" \
 		TFA_URL="${TFA_URL}" TFA_REV="${TFA_REV}" UBOOT_URL="${UBOOT_URL}" UBOOT_REV="${UBOOT_REV}" \
 		"${BOARD_DIR}/ipl/build_ipl.sh" -f "${features}" "${opts[@]}" ${IPL_BOARDS} || return 1
+	local b
+	for b in ${IPL_BOARDS}; do echo "Output directory: ${IPL_OUT_DIR}/rzv2h-rdk-${b}"; done
 	rz_ipl_important
 }

@@ -329,5 +329,6 @@ target_modules() {
 	for name in "${names[@]}"; do printf '  %-12s %s\n' "${name}" "${result[${name}]}"; done
 	[ -z "${skipped}" ] ||
 		note_important "This build leaves out ${skipped}, because the vendor tarball is missing. install keeps the one that a board already has, if it fits this kernel. A board without it loses what that module drives. ${BOARD_DIR#"${RDK_ROOT}/"}/vendor/README.md says where to get the tarball."
+	[ "${sub}" != install ] || echo "Output directory: ${KERNEL_MODULES_OUTPUT_DIR}"
 	return "${failed}"
 }
