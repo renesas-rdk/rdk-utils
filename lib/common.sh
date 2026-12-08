@@ -143,6 +143,18 @@ git_local_summary() {
 	echo "${s}"
 }
 
+# Say which commit of <dir> is built, as
+# 'Source: <label>: a237453e735d "<subject>" (branch test)'.
+# The menu shows this line while the build runs.
+git_show_head() {
+	local dir="$1" label="$2" sha branch subject
+	sha="$(git -C "${dir}" rev-parse -q --verify --short=12 HEAD 2>/dev/null)" || return 0
+	branch="$(git -C "${dir}" symbolic-ref -q --short HEAD 2>/dev/null)"
+	subject="$(git -C "${dir}" log -1 --format=%s 2>/dev/null | cut -c1-60)"
+	[ -n "${branch}" ] && branch="branch ${branch}" || branch="no branch"
+	echo "Source: ${label}: ${sha} \"${subject}\" (${branch})"
+}
+
 # True when commit <rev> of <dir> came from the server: a fetch of that one
 # commit, or a commit that a remote branch or a tag contains. A commit the user
 # made is neither.
@@ -183,13 +195,13 @@ git_ensure_rev() {
 	last="$(git -C "${dir}" config --local --get rdk.pin 2>/dev/null)"
 	if [ "${have}" = "${rev}" ]; then
 		git -C "${dir}" config --local rdk.pin "${rev}"
-		echo "${label}: at ${rev}"
+		git_show_head "${dir}" "${label}"
 		! git_is_dirty "${dir}" ||
 			note_modified "${label}" "$(git_local_summary "${dir}" "${rev}") in ${dir}"
 		return 0
 	fi
 	if [ -n "${have}" ] && git_is_ahead "${dir}" "${rev}"; then
-		echo "${label}: based on ${rev}"
+		git_show_head "${dir}" "${label}"
 		note_modified "${label}" "$(git_local_summary "${dir}" "${rev}") in ${dir}"
 		return 0
 	fi
@@ -212,7 +224,8 @@ git_ensure_rev() {
 	git_fetch_rev "${dir}" "${rev}" || return 1
 	echo "${label}: checking out ${rev}"
 	git -C "${dir}" checkout -q --detach "${rev}" &&
-		git -C "${dir}" config --local rdk.pin "${rev}"
+		git -C "${dir}" config --local rdk.pin "${rev}" &&
+		git_show_head "${dir}" "${label}"
 }
 
 # Discard the changes to the source in <dir>: changed files go back to the

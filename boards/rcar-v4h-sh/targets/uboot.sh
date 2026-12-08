@@ -165,6 +165,7 @@ uboot_build() {
 		patched)  echo "u-boot: ${UBOOT_SRC_DIR} is at ${UBOOT_SRCREV} with the current patches" ;;
 		*)        uboot_prepare ;;
 	esac
+	git_show_head "${UBOOT_SRC_DIR}" u-boot
 
 	key="$(uboot_tree_state) $(uboot_inputs)"
 	if [ "$(cat "${UBOOT_OUTPUT_DIR}/${UBOOT_BUILT_STAMP}" 2>/dev/null)" = "${key}" ]; then

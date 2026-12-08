@@ -212,7 +212,7 @@ menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
 # "==> <board>: <stage>" in the log starts a stage. A key or a mouse click
 # asks whether to stop the run. Sets MENU_TIME and MENU_STOPPED.
 menu_run_bg() {
-	local log="$1" pid n i=0 j name last now text key ask start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
+	local log="$1" pid n i=0 j name last src now text key ask start="${SECONDS}" stages=() began=() w=$((MENU_W - 6))
 	shift
 	stages=("$@")
 	n="${#stages[@]}"
@@ -244,13 +244,14 @@ menu_run_bg() {
 			fi
 		done
 		last="$(tail -n 1 "${log}" 2>/dev/null | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
-		text+="\n  ${last}\n\n  "
+		src="$(grep -a '^Source: ' "${log}" 2>/dev/null | tail -n 1 | tr -cd '[:print:]' | sed 's/\\/\\\\/g' | cut -c1-$((w - 2)))"
+		text+="\n  ${src}\n  ${last}\n\n  "
 		# With one stage the total is the time of that stage, shown above.
 		[ "${n}" -le 1 ] || text+="Total: $(menu_time $((now - start))).  "
 		text+="To stop: press Esc, or click anywhere."
 		menu_dialog --title " ${MENU_TITLE}: running " \
 			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
-			--cr-wrap --no-collapse --infobox "${text}" $((n + 8)) "${MENU_W}"
+			--cr-wrap --no-collapse --infobox "${text}" $((n + 9)) "${MENU_W}"
 		# dialog turned mouse reporting off when it ended.
 		printf '\033[?1000h\033[?1006h' > /dev/tty
 		# Wait one second. A key or a mouse click ends the wait and asks to stop.

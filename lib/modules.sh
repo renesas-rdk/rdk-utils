@@ -146,6 +146,7 @@ mod_ensure_src() {
 	else
 		mod_fetch
 	fi
+	[ "${MOD_SRC}" != git ] || git_show_head "${MOD_SRC_DIR}" "module ${MOD_NAME}"
 }
 
 mod_make() {

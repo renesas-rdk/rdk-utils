@@ -174,6 +174,25 @@ src_step() {
 	fi
 }
 
+# <commit> of <dir> as: a237453e735d "<subject, at most 60 characters>"
+head_line() {
+	echo "$(git -C "$1" rev-parse --short=12 "$2") \"$(git -C "$1" log -1 --format=%s "$2" | cut -c1-60)\""
+}
+
+# Say which commit of a tree is built. HEAD of an unchanged tree is the
+# baseline commit of this script, so name the pinned commit below it instead.
+show_source() {
+	local comp=$1 dir=$2 base branch
+	base=$(baseline "${dir}")
+	if [ -n "${base}" ] && [ "${base}" = "$(git -C "${dir}" rev-parse HEAD)" ]; then
+		echo "Source: ipl ${comp}: $(head_line "${dir}" "${base}^") (pinned, patched)"
+		return 0
+	fi
+	branch=$(git -C "${dir}" symbolic-ref -q --short HEAD 2>/dev/null || true)
+	[ -n "${branch}" ] && branch="branch ${branch}" || branch="no branch"
+	echo "Source: ipl ${comp}: $(head_line "${dir}" HEAD) (${branch})"
+}
+
 # Check out and patch a tree. A tree with local changes is built as it is.
 prepare_tree() {
 	local comp=$1 url=$2 rev=$3 dir=$4
@@ -185,6 +204,7 @@ prepare_tree() {
 		echo "Modified source: ipl ${comp}: $(local_changes "${dir}" | wc -l) local change(s), built as they are${old}, in ${dir}"
 		[ -z "${RDK_NOTES:-}" ] || echo "ipl ${comp}: local changes${old} in ${dir}" >> "${RDK_NOTES}"
 		KEPT="${KEPT:+${KEPT}, }${comp}"
+		show_source "${comp}" "${dir}"
 		return 0
 	fi
 	check_local_changes "${dir}"
@@ -194,6 +214,7 @@ prepare_tree() {
 	git -C "${dir}" -c user.name=build_ipl -c user.email=build_ipl@localhost \
 		-c commit.gpgsign=false commit -q --allow-empty -m "${BASELINE_MSG}" \
 		-m "source: $(source_key "${comp}" "${rev}")"
+	show_source "${comp}" "${dir}"
 }
 
 # Apply the patches listed in patches/<component>/series, in order
