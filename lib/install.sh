@@ -10,7 +10,12 @@
 # whole /usr/lib/modules/<release> if it exists, on this PC in
 # WORKSPACE_DIR/backup/<time>/. It then replaces that module tree as a whole,
 # so no module of an earlier build stays. --restore copies a backup back,
-# the newest one by default. The password comes from SSHPASS or --password
+# the newest one by default.
+#
+# On a board whose kernel came from a package, 'apt upgrade' would put the
+# packaged kernel over the installed one. install therefore puts the package
+# that owns the replaced files in /boot on hold, and --restore of that backup
+# takes the hold off again. The password comes from SSHPASS or --password
 # and is never stored. Without a password install uses ssh keys and
 # passwordless sudo.
 
@@ -82,6 +87,23 @@ while IFS= read -r r; do
 	[ ! -d "/usr/lib/modules/$r" ] || echo "usr/lib/modules/$r" >> "$B/old-files.txt"
 done < "$W/modules.txt"
 cp "$W/modules.txt" "$B/modules.txt"
+# The packages that own what the install replaces in /boot and that are not
+# on hold yet. 'apply' holds them and restore.sh takes the hold off.
+: > "$B/held.txt"
+if command -v dpkg-query >/dev/null 2>&1 && command -v apt-mark >/dev/null 2>&1; then
+	sed -n 's|^boot/|/boot/|p' "$W/files.txt" | xargs -r -d '\n' dpkg-query -S 2>/dev/null |
+		sed -n '/^diversion /d; s|: /.*$||p' | tr ',' '\n' | tr -d ' ' | sort -u > "$W/owners.txt" || true
+	apt-mark showhold 2>/dev/null | sort -u > "$W/onhold.txt" || true
+	# apt-mark names a package of the native architecture without ":<arch>".
+	while IFS= read -r p; do
+		[ -n "$p" ] || continue
+		if grep -qxF -e "$p" -e "${p%%:*}" "$W/onhold.txt"; then
+			echo "package $p is on hold already"
+		else
+			echo "$p" >> "$B/held.txt"
+		fi
+	done < "$W/owners.txt"
+fi
 [ ! -s "$B/old-files.txt" ] || tar -czf "$B/files.tar.gz" -C / -T "$B/old-files.txt"
 cat > "$B/restore.sh" <<'RESTORE'
 # Runs as root on the board, from a copy of this directory. Use
@@ -93,6 +115,11 @@ while IFS= read -r f; do rm -f "/$f"; done < "$B/new-files.txt"
 while IFS= read -r r; do rm -rf "/usr/lib/modules/$r"; done < "$B/modules.txt"
 [ ! -f "$B/files.tar.gz" ] || tar -xzpf "$B/files.tar.gz" -C / --keep-directory-symlink
 sync
+# The files of the package are back, so apt may upgrade it again.
+if [ -s "$B/held.txt" ]; then
+	xargs -r -d '\n' apt-mark unhold < "$B/held.txt" >/dev/null ||
+		echo "Warning: cannot take the hold off: $(tr '\n' ' ' < "$B/held.txt")"
+fi
 echo "restored $(wc -l < "$B/old-files.txt") saved paths, removed $(wc -l < "$B/new-files.txt") new files"
 RESTORE
 ( cd "$B" && sha256sum -- * > "$W/backup.sha256" && mv "$W/backup.sha256" sha256.txt )
@@ -106,6 +133,10 @@ while IFS= read -r r; do depmod "$r"; done < "$W/modules.txt"
 sync
 sha256sum -c --quiet "$W/sha256.txt"
 echo "installed and checked $(wc -l < "$W/files.txt") files"
+if [ -s "$B/held.txt" ]; then
+	xargs -r -d '\n' apt-mark hold < "$B/held.txt" >/dev/null ||
+		echo "Warning: cannot put on hold: $(tr '\n' ' ' < "$B/held.txt"). 'apt upgrade' can replace this kernel"
+fi
 EOF
 }
 
@@ -189,6 +220,8 @@ install_restore() {
 		install_ssh "mkdir -p '${work}' && tar -xf - -C '${work}'" || die "upload to ${INSTALL_HOST} failed"
 	install_root "sh '${work}/restore.sh'" || die "restore on ${INSTALL_HOST} failed. Work files left in ${work}"
 	install_ssh "rm -rf '${work}'" </dev/null
+	[ ! -s "${dir}/held.txt" ] ||
+		echo "Hold taken off: $(tr '\n' ' ' < "${dir}/held.txt"). apt upgrades the kernel package again."
 	if [ "${reboot}" = 0 ]; then
 		echo "Restored; ${INSTALL_HOST} runs the old kernel after a reboot."
 		return 0
@@ -278,7 +311,7 @@ install_check_board() {
 }
 
 target_install() {
-	local host="${1:-}" reboot=0 check=0 restore=0 name="" rel stamp work backup tmp running n
+	local host="${1:-}" reboot=0 check=0 restore=0 name="" rel stamp work backup tmp running n held
 	INSTALL_WAIT=360 INSTALL_KEPT=()
 
 	case "${host}" in ""|all|-*) install_usage ;; esac
@@ -347,6 +380,10 @@ target_install() {
 		die "install on ${host} failed; nothing was rebooted. Work files left in ${work}. Go back with: ./build.sh ${BOARD} install ${host} --restore"
 	install_root "rm -rf '${work}'"
 	echo "Go back: ./build.sh ${BOARD} install ${host} --restore --reboot"
+	if [ -s "${backup}/held.txt" ]; then
+		held="$(tr '\n' ' ' < "${backup}/held.txt")"
+		note_important "The kernel of ${host} came from the package ${held% }. It is on hold now, so that 'apt upgrade' does not put the packaged kernel over yours. The board gets no kernel update from apt until the hold is off: --restore takes it off, or run on the board: sudo apt-mark unhold ${held% } && sudo apt install --reinstall ${held% }"
+	fi
 
 	if [ "${reboot}" = 0 ]; then
 		echo "Installed; ${host} runs the new kernel after a reboot."

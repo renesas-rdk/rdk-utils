@@ -241,6 +241,9 @@ package that works.
 Restore the backup; see
 [Undo an install](../../README.md#undo-an-install).
 
+Without a backup, reinstall the kernel package of the board image; see
+[Boards with a packaged kernel](../commands.md#boards-with-a-packaged-kernel).
+
 ### The board does not boot after `install`
 
 `--restore` needs ssh, so it cannot help here. What you have:

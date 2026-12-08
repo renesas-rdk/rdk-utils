@@ -221,7 +221,9 @@ What `install` does, in order:
    runs `depmod` and compares the checksum of every file. A module that the
    build left out for want of its vendor tarball stays on the board when it
    fits the new kernel; see your board page.
-6. With `--reboot`: reboots the board, waits for it, and checks what it runs.
+6. Puts the kernel package of the board on hold, if the board has one; see
+   [Boards with a packaged kernel](#boards-with-a-packaged-kernel).
+7. With `--reboot`: reboots the board, waits for it, and checks what it runs.
 
 | Option | Effect |
 |---|---|
@@ -263,13 +265,44 @@ workspace/<board>/backup/<time>/
   old-files.txt   what files.tar.gz holds
   new-files.txt   files the install added
   modules.txt     the module releases the install replaced
+  held.txt        the packages the install put on hold
   restore.sh      what --restore runs on the board
   info.txt        board, host, time, and the kernel the board ran
   sha256.txt
 ```
 
 `--restore` removes the files the install added and the module tree it wrote,
-and extracts `files.tar.gz`. Backups stay until you remove them with `rm -rf`.
+extracts `files.tar.gz`, and takes the packages in `held.txt` off hold.
+Backups stay until you remove them with `rm -rf`.
+
+#### Boards with a packaged kernel
+
+On some board images the kernel is a Debian package. `install` replaces the
+files of that package, and `dpkg` does not know. A later `apt upgrade` would
+put the packaged kernel over yours without a message.
+
+`install` therefore finds the package that owns the files it replaces in
+`/boot` and runs `apt-mark hold` on it. It prints a line `Important: ...`
+that names the package. A board without such a package is left as it is.
+
+While the package is on hold:
+
+- `apt upgrade` leaves your kernel alone and lists the package under
+  `The following packages have been kept back`.
+- The board gets no kernel update from apt. Every other package upgrades as
+  before.
+- To get a newer kernel with your changes, update this repository, rebase
+  your changes, build and `install` again.
+
+Two ways take the hold off and bring the packaged kernel back:
+
+- `--restore` of the backup that the first `install` made.
+- On the board, without a backup:
+
+  ```bash
+  sudo apt-mark unhold <package>
+  sudo apt install --reinstall <package>
+  ```
 
 Some boards keep files that `install` never writes; see your board page.
 

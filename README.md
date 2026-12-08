@@ -215,6 +215,10 @@ on your PC before it changes the board.
 To restore an older backup, name it: `--restore <time>`. Backups stay until
 you remove them.
 
+If the kernel of the board came from a Debian package, `install` put that
+package on hold and `--restore` takes the hold off; see
+[Boards with a packaged kernel](docs/commands.md#boards-with-a-packaged-kernel).
+
 ## Other tasks
 
 | Goal | Command | Notes |
