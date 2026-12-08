@@ -193,15 +193,20 @@ variant_fragments() {
 }
 
 # Check KERNEL_VARIANT, which comes from --variant or the environment, and set
-# VARIANT_LOCALVERSION.
+# VARIANT_LOCALVERSION. "none" asks for the standard kernel by name.
+# VARIANT_GIVEN tells verify and install whether the user named a variant:
+# without one they take the variant of the deploy tree.
 variant_resolve() {
 	local rec
 	VARIANT_LOCALVERSION=""
+	VARIANT_GIVEN=0
+	[ -z "${KERNEL_VARIANT:-}" ] || VARIANT_GIVEN=1
+	[ "${KERNEL_VARIANT:-}" != none ] || KERNEL_VARIANT=""
 	export KERNEL_VARIANT="${KERNEL_VARIANT:-}"
 	[ -n "${KERNEL_VARIANT}" ] || return 0
 	if ! rec="$(variant_record "${KERNEL_VARIANT}")"; then
 		echo "Error: board ${BOARD} has no kernel variant '${KERNEL_VARIANT}'." >&2
-		echo "       Variants: $(variant_names | tr '\n' ' ')" >&2
+		echo "       Variants: none $(variant_names | tr '\n' ' ')" >&2
 		return 1
 	fi
 	if [ -z "$(variant_fragments)" ]; then

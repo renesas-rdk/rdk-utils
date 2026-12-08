@@ -180,5 +180,5 @@ EOF
 		echo "  usr/lib/modules/${rel}: $(find "${dest}/usr/lib/modules/${rel}" -name '*.ko' | wc -l) modules"
 	fi
 	echo
-	echo "To the board: ./build.sh ${BOARD} install <user@host> --reboot${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
+	echo "To the board: ./build.sh ${BOARD} install <user@host> --reboot"
 }

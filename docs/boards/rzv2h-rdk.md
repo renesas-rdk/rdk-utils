@@ -103,9 +103,9 @@ Without the tarballs, the build leaves those two modules out:
   After `--reboot` it loads them and prints `ok` or `FAIL`.
 - A file that does not fit is not kept, and `install` says why. The board
   then has no GPU driver or no video codec driver.
-- `install` on a board without those files, or with `--variant preempt-rt`
-  on a board that has only the standard ones, also leaves the board without
-  the two drivers.
+- `install` on a board without those files, or of a PREEMPT_RT build on a
+  board that has only the standard ones, also leaves the board without the
+  two drivers.
 
 The check cannot see a change inside a kernel structure. If you changed the
 kernel configuration a lot, get the tarballs and build the two modules.

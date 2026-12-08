@@ -399,13 +399,6 @@ menu_built() {
 	awk '$1 == "release:" && $2 != "not" {print $2; exit}' "${DEPLOY_DIR}/deploy-info.txt"
 }
 
-# The kernel type of the deploy tree. Check and install act on what is built,
-# not on the setting for the next build.
-menu_built_variant() {
-	[ -f "${DEPLOY_DIR}/deploy-info.txt" ] || return 0
-	awk '$1 == "variant:" && $2 != "none" {print $2; exit}' "${DEPLOY_DIR}/deploy-info.txt"
-}
-
 menu_pick_board() {
 	local items=() b
 	for b in $(board_names); do items+=("${b}" "$(board_description "${b}")"); done
@@ -717,7 +710,7 @@ menu_board() {
 					key=1
 					continue
 				fi
-				menu_ask_install "${board}" "$(menu_built_variant)" || continue
+				menu_ask_install "${board}" "" || continue
 				MENU_AGAIN="install|" menu_go bg "Put the build on a board" "Copy ${built} to ${MENU_HOST}, which now runs ${MENU_REMOTE}. The build is checked first, and the files it replaces are saved on this PC, in $(menu_path "${WORKSPACE_DIR}/backup"). './build.sh ${board} install <user>@<ip> --restore --reboot' puts them back."
 				;;
 			doctor)
@@ -725,7 +718,7 @@ menu_board() {
 				menu_go term "Check this PC" "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing, you see the package list and the menu asks before it installs them."
 				;;
 			verify)
-				menu_command "${board}" verify "" "$(menu_built_variant)" >/dev/null
+				menu_command "${board}" verify "" "" >/dev/null
 				MENU_AGAIN="verify|" menu_go bg "Check the build" "Check that the build in ${out} is complete and consistent, without a board."
 				;;
 			part)

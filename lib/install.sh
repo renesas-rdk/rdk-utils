@@ -339,7 +339,7 @@ target_install() {
 	VERIFY_FOR_INSTALL=1 target_verify || die "verify failed: nothing was copied to ${host}"
 	rel="$(deploy_info release)"
 	echo
-	log "Installing ${DEPLOY_DIR} on ${host}"
+	log "Installing ${rel} from ${DEPLOY_DIR} on ${host}"
 
 	tmp="$(mktemp -d)" || exit 1
 	INSTALL_TMP="${tmp}"

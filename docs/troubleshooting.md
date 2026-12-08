@@ -17,7 +17,7 @@ and Known issues sections of [your board page](boards/README.md).
 | `... is at <commit>, ... not based on the pinned ...` | Your commits are not on top of the pinned commit, or an update of this repository moved the pin | Rebase onto the pinned commit. Or go back with `kernel reset-src` or `modules reset-src <name>` |
 | `the kernel patch ... does not apply` | Your change touches the same lines as a patch of the board | Remove your change, or run `kernel reset-src` |
 | `Skip: modules: the kernel configuration, its exported symbols or its headers changed ...` | You changed one of these in the kernel after the modules were built | `./build.sh <board> modules`, then `deploy` |
-| `verify` prints many `FAIL` lines about the variant or PREEMPT_RT | `verify` ran with another `--variant` than the build | Pass the `--variant` of the build |
+| `verify` prints many `FAIL` lines about the variant or PREEMPT_RT | `--variant` or `KERNEL_VARIANT` names another variant than the deploy tree has | Leave the variant out, or build that variant first |
 | `FAIL  ... differs from ...` or `device trees differ from the kernel build` | The kernel was rebuilt after `deploy` | `./build.sh <board>` |
 | `nothing to deploy, because no kernel is built for the ... kernel type` | The kernel in the workspace is the other variant | Build with the `--variant` you want, or run `deploy` with the variant that is built |
 | `logged in ..., but sudo failed` | Wrong password, or a key login without passwordless sudo | Give the password with `SSHPASS`, or allow passwordless sudo for that user |

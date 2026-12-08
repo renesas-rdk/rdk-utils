@@ -22,7 +22,8 @@ Usage:
   <board> alone builds everything: './build.sh <board> all'.
 
 Options:
-  --variant <name>   kernel variant, e.g. preempt-rt (or KERNEL_VARIANT=<name>)
+  --variant <name>   kernel variant to build, e.g. preempt-rt (or KERNEL_VARIANT=<name>).
+                     verify and install take the variant of the deploy tree
   -j <n>             parallel make jobs (or JOBS=<n>, default: nproc)
   --menu             open the menu even with arguments
   --no-menu          never open the menu
@@ -62,10 +63,10 @@ EOF
 	[ -z "${m}" ] || echo "  modules:   ${m}(one module: './build.sh ${BOARD} modules all <name>')"
 	echo
 	echo "Kernel variants (--variant):"
+	printf '  %-12s %s\n' none "standard kernel, the default for a build. verify and install take the variant of the deploy tree"
 	for v in "${VARIANTS[@]}"; do
 		printf '  %-12s %s\n' "$(rec_field "${v}" 1)" "$(rec_field "${v}" 3)"
 	done
-	[ "${#VARIANTS[@]}" -gt 0 ] || echo "  (none)"
 	if [ "${#OPTIONS[@]}" -gt 0 ]; then
 		echo
 		echo "Options (environment variables):"

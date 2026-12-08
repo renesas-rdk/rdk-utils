@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # The 'verify' target checks, without a board, that DEPLOY_DIR holds a
-# consistent build for the requested variant. A board adds its own checks in
+# consistent build. Without --variant it checks for the variant the deploy
+# tree was made for. With --variant the tree must be of that variant. A board adds its own checks in
 # hook_verify <deploy_dir> <release> <want_rt> in board.sh. They report with
 # verify_ok, verify_fail, verify_skip, verify_note, verify_section and verify_kernel_image.
 
@@ -122,20 +123,30 @@ verify_module_tree() {
 }
 
 target_verify() {
-	local dest="${DEPLOY_DIR}" rel want_rt=0 v
+	local dest="${DEPLOY_DIR}" rel want_rt=0 v from=""
 
 	[ -z "${1:-}" ] || [ "$1" = all ] || die "verify takes no sub-command"
 	VERIFY_PASS=0 VERIFY_FAIL=0
-	variant_is_rt && want_rt=1
 
 	verify_section "Deploy tree ${dest}"
 	[ -f "${dest}/${DEPLOY_MARKER}" ] || die "no deploy tree in ${dest}. Build one with: ./build.sh ${BOARD}${KERNEL_VARIANT:+ --variant ${KERNEL_VARIANT}}"
 	rel="$(deploy_info release)"
 	v="$(deploy_info variant)"
+	# verify and install act on what is built. Nobody named a variant, so
+	# take the one of the deploy tree.
+	if [ "${VARIANT_GIVEN:-0}" = 0 ]; then
+		from=", the variant of the deploy tree"
+		if [ -n "${v}" ] && [ "${v}" != none ]; then
+			KERNEL_VARIANT="${v}"
+			variant_resolve || exit 1
+			VARIANT_GIVEN=0
+		fi
+	fi
+	variant_is_rt && want_rt=1
 	[ "$(deploy_info board)" = "${BOARD}" ] && verify_ok "board ${BOARD}" ||
 		verify_fail "deploy tree is for board '$(deploy_info board)'"
 	if [ "${v}" = "${KERNEL_VARIANT:-none}" ]; then
-		verify_ok "variant ${v}"
+		verify_ok "variant ${v}${from}"
 	else
 		verify_fail "deploy tree is variant '${v}', not '${KERNEL_VARIANT:-none}' (--variant)"
 	fi

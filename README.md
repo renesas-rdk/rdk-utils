@@ -172,7 +172,7 @@ Leave out `SSHPASS` if you log in with an ssh key and have passwordless sudo.
 **What you see:** the `verify` output, then:
 
 ```
-==> Installing .../workspace/<board>/deploy on <user>@<board-ip>
+==> Installing <release> from .../workspace/<board>/deploy on <user>@<board-ip>
 Backup: .../workspace/<board>/backup/<time> (...)
 Go back: ./build.sh <board> install <user>@<board-ip> --restore --reboot
 ==> Rebooting <user>@<board-ip>
@@ -223,7 +223,7 @@ package on hold and `--restore` takes the hold off; see
 
 | Goal | Command | Notes |
 |---|---|---|
-| Build the PREEMPT_RT kernel | `./build.sh <board> --variant preempt-rt` | Pass the same `--variant` to `verify` and `install`. See [Kernel variants](docs/commands.md#kernel-variants) |
+| Build the PREEMPT_RT kernel | `./build.sh <board> --variant preempt-rt` | `verify` and `install` need no `--variant`. See [Kernel variants](docs/commands.md#kernel-variants) |
 | Change kernel options | `./build.sh <board> kernel menuconfig`, then `./build.sh <board>` | Later builds keep your `.config`. `kernel defconfig` goes back. You can also edit the board's defconfig file by hand. See [Kernel configuration](docs/commands.md#kernel-configuration) |
 | Rebuild one part | `./build.sh <board> kernel` or `modules`, then `deploy` and `verify` | After a kernel rebuild you do not rebuild `modules`, unless `deploy` says so. Some boards need one more step; see your board page |
 | Build sources you edited | Edit in `workspace/<board>/`, then build | The build prints `Modified source: ...`. See [the rules](docs/commands.md#building-your-own-source-changes) |

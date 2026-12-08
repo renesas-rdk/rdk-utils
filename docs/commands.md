@@ -192,8 +192,9 @@ Every board gets these checks:
 Each board adds its own checks; see your board page. `verify` returns
 non-zero when a check prints `FAIL`.
 
-Pass the same `--variant` that you built with. Without it, `verify` checks
-for the standard kernel and fails on a PREEMPT_RT tree.
+`verify` needs no `--variant`. It checks for the variant that the deploy tree
+was made for and names it in the line `ok    variant ...`. With `--variant`,
+it fails when the deploy tree is of another variant.
 
 ### install
 
@@ -233,7 +234,9 @@ What `install` does, in order:
 | `--check` | Only tries the login and sudo, and prints the release the board runs |
 | `--restore [<time>]` | Copies a backup back instead of installing. Without `<time>` it takes the newest backup |
 
-`install` takes the same `--variant` as the build.
+`install` needs no `--variant`; it installs the deploy tree, whatever its
+variant. The line `==> Installing <release> ...` names the kernel. With
+`--variant`, it copies nothing when the deploy tree is of another variant.
 
 After `--reboot`, `install` prints one line per check:
 
@@ -323,14 +326,17 @@ that by hand.
 
 | Variant | Kernel | Release |
 |---|---|---|
-| none (default) | standard | `<version><local version>` |
+| `none` (default) | standard | `<version><local version>` |
 | `preempt-rt` | PREEMPT_RT | the standard release plus `-rt` |
 
 - The two releases differ, so the two module trees can sit side by side on
   the board.
 - Switching the variant writes the kernel configuration again and rebuilds.
-- `modules`, `deploy`, `verify` and `install` take the same `--variant` and
+- `modules` and `deploy` take the same `--variant` as the kernel build and
   refuse a build of the other variant.
+- `verify` and `install` take the variant from the deploy tree. Give them
+  `--variant` only to make sure which kernel you check or install;
+  `--variant none` names the standard kernel.
 
 ## Environment variables
 
