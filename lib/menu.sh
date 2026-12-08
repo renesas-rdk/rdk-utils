@@ -244,7 +244,10 @@ menu_run_bg() {
 			fi
 		done
 		last="$(tail -n 1 "${log}" 2>/dev/null | tr -cd '[:print:]' | sed 's/^ *//;s/\\/\\\\/g' | cut -c1-$((w - 2)))"
-		text+="\n  ${last}\n\n  Total: $(menu_time $((now - start))).  To stop: press Esc, or click anywhere."
+		text+="\n  ${last}\n\n  "
+		# With one stage the total is the time of that stage, shown above.
+		[ "${n}" -le 1 ] || text+="Total: $(menu_time $((now - start))).  "
+		text+="To stop: press Esc, or click anywhere."
 		menu_dialog --title " ${MENU_TITLE}: running " \
 			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
 			--cr-wrap --no-collapse --infobox "${text}" $((n + 8)) "${MENU_W}"
