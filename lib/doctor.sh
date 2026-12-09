@@ -13,10 +13,11 @@ declare -gA DOCTOR_PKG=(
 	[sha256sum]=coreutils [dialog]=dialog [mkimage]=u-boot-tools [dtc]=device-tree-compiler
 	[fdtoverlay]=device-tree-compiler [fdtget]=device-tree-compiler [unzip]=unzip [swig]=swig [srec_cat]=srecord
 	[rsync]=rsync [dumpimage]=u-boot-tools [file]=file [python3-config]=python3-dev [aarch64-linux-gnu-gcc]=gcc-aarch64-linux-gnu
+	[ncurses6-config]=libncurses-dev
 )
 
 DOCTOR_TOOLS=(git make gcc bc bison flex perl curl tar bzip2 xz gzip patch cpio
-	sha256sum depmod modinfo strings python3)
+	sha256sum depmod modinfo strings python3 ncurses6-config)
 
 doctor_has() {
 	command -v "$1" >/dev/null 2>&1 && return 0

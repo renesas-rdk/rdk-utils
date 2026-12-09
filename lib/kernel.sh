@@ -325,6 +325,8 @@ target_kernel() {
 			kernel_build_all
 			kernel_modules_install
 			echo "Built kernel release: $(cat "${KERNEL_DIR}/include/config/kernel.release")"
+			echo "Output directory: ${KERNEL_DIR}/arch/${ARCH}/boot"
+			echo "Output directory: ${KERNEL_MODULES_OUTPUT_DIR}"
 			;;
 	esac
 }
