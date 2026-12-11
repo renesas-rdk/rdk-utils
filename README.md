@@ -56,12 +56,12 @@ you are new to the repository.
 │ Built:        6.18.20-rzv2h-rdk                                          │
 │ Output:       workspace/rzv2h-rdk/deploy                                 │
 │ ┌──────────────────────────────────────────────────────────────────────┐ │
-│ │R  Run again                     all, starts at once                  │ │
-│ │1  Build everything              start here                           │ │
+│ │R  Run again                     build the kernel, starts at once     │ │
+│ │1  Build the kernel              Image, DTBs, modules, to install     │ │
 │ │2  Put the build on a board      over the network                     │ │
-│ │3  Check the build               without a board                      │ │
-│ │4  Rebuild one part only         kernel, modules, ...                 │ │
-│ │5  Change kernel options         menuconfig                           │ │
+│ │3  Build the IPL                 boot loader, flashed separately      │ │
+│ │4  Change kernel options         menuconfig                           │ │
+│ │5  Reset ...                     discard config or source changes     │ │
 │ │6  Delete the build output       sources are kept                     │ │
 │ │-  ------------------------------------------------------------------ │ │
 │ │S  Settings                      board, kernel type, options          │ │
@@ -81,6 +81,16 @@ you are new to the repository.
 - **Run again** repeats the last build command immediately. It asks first
   when that command discards something, and for an install it asks for the
   board again.
+- **Build the kernel** is the only kernel build in the menu: after a change
+  to a driver or a device tree it rebuilds only what changed, and its output
+  is what **Put the build on a board** copies. To build one part alone, use
+  the command line (see [Other tasks](#other-tasks)). When it ends, it runs
+  `verify` and shows the result.
+- **Build the IPL** builds the boot loader package. Nothing writes it to the
+  board; see [Build and write the IPL](#build-and-write-the-ipl).
+- **Reset ...** puts the kernel options back to the board default
+  (`kernel defconfig`) or discards your changes to a source tree
+  (`reset-src`). It asks first.
 - **Put the build on a board** asks for `<user>@<ip>` and a password, then
   checks login and sudo before copying anything.
 - The menu saves your board, kernel type, options and board address for next
@@ -237,7 +247,8 @@ package on hold and `--restore` takes the hold off; see
 > never writes the IPL. A new kernel does not need a new IPL. Write the IPL
 > only when you need to.
 
-`./build.sh <board>` does not build the IPL. `./build.sh <board> ipl` does.
+`./build.sh <board>` does not build the IPL. `./build.sh <board> ipl`, or
+**Build the IPL** in the menu, does.
 
 The files, the tools and the hardware setup differ on every board. Follow
 your board page: [rzv2h-rdk](docs/boards/rzv2h-rdk.md#write-the-ipl),

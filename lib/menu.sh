@@ -187,14 +187,14 @@ menu_list() {
 	menu_dlg "${opts[@]}" --menu "${MENU_T}" "${MENU_H}" "${MENU_W}" "${MENU_N}" "${items[@]}"
 }
 
-# What a sub-command does, for the "one part" list.
+# What a sub-command of the "Reset" list does.
 declare -gA MENU_SUB_DESC=(
-	[all]="Build it"
-	[clean]="Delete its build output"
 	[reset-src]="Discard your changes to the source files"
 	[defconfig]="Reset the kernel configuration to the board default"
-	[force]="Discard local changes in the sources, then build"
+	[force]="Discard your changes to the source files, then build"
 )
+# The sub-commands that discard something, which "Reset" lists.
+MENU_RESET_SUBS="defconfig reset-src force"
 
 # The stages of <target> for the progress screen.
 menu_stages() {
@@ -325,6 +325,20 @@ menu_output_dirs() {
 		current == target && sub(/^Output directory: /, "") && !seen[$0]++' "$1"
 }
 
+# menu_check_build <log> runs verify after "Build the kernel", with its output
+# in a log next to <log>, and prints the line for the result screen.
+menu_check_build() {
+	local vlog="${1%.log}-verify.log" res fails
+	menu_dialog --title " ${MENU_TITLE} " --infobox "\n  Checking the build..." 5 "${MENU_W}" > /dev/tty
+	if "${RDK_ROOT}/build.sh" --no-menu "${MENU_ARGS[0]}" verify > "${vlog}" 2>&1 < /dev/null; then
+		menu_kv Check "OK, $(grep -a -A1 '^Result$' "${vlog}" | tail -n 1 | sed 's/^ *//')"
+		return 0
+	fi
+	res="$(grep -a -A1 '^Result$' "${vlog}" | tail -n 1 | sed 's/^ *//')"
+	fails="$(grep -a '^  FAIL  ' "${vlog}" | head -n 3 | sed 's/^  FAIL  /  /' | tr -cd '[:print:]\n' | sed 's/\\/\\\\/g')"
+	printf '%s\n%s\n%s' "$(menu_kv Check "\\Zb\\Z1FAILED\\Zn, ${res:-see the log}")" "${fails}" "$(menu_kv "Check log" "$(menu_path "${vlog}")")"
+}
+
 # Tell the user how a background run ended. On failure, offer the log.
 menu_result() {
 	local rc="$1" log="$2" step view why text mod imp cc dir dirs=""
@@ -345,15 +359,14 @@ menu_result() {
 	if [ "${rc}" = 0 ]; then
 		text="Finished.\n\n$(menu_kv Command "${MENU_LINE}")\n"
 		case "${MENU_ARGS[1]}" in
-			verify)
-				text+="$(menu_kv Result "$(grep -a -A1 '^Result$' "${log}" | tail -n 1 | sed 's/^ *//')")\n"
-				;;
 			install)
 				# Where the backup is, and what the board runs after the reboot.
 				text+="$(grep -a -E '^Backup: |^  (ok|FAIL)  ' "${log}" | sed 's/ (.* backups use.*//' | tr -cd '[:print:]\n' | sed 's/\\/\\\\/g')\n\n"
 				;;
 			all | deploy)
 				[ -z "$(menu_built)" ] || text+="$(menu_kv Built "$(menu_built)")\n$(menu_kv Output "$(menu_path "${DEPLOY_DIR}")")\n"
+				# "Build the kernel" checks its result, as install does.
+				[ "${MENU_ARGS[1]}" != all ] || text+="$(menu_check_build "${log}")\n"
 				;;
 			*)
 				# One part, such as the IPL: where its files are.
@@ -469,29 +482,23 @@ menu_pick_variant() {
 	MENU_TITLE="Kernel type" menu_list "Kernel type for the next build" --no-tags --default-item "${1:-none}" --cancel-label "Back" -- "${items[@]}"
 }
 
-# menu_pick_part asks for one part and prints "<target> <sub>".
-menu_pick_part() {
-	local items=() t s target subs
+# True when the board has <target>.
+menu_has_target() { target_names | grep -qx "$1"; }
+
+# menu_pick_reset asks what to discard and prints "<target> <sub>". It lists
+# the sub-commands of MENU_RESET_SUBS of every target.
+menu_pick_reset() {
+	local items=() t s
 	for t in $(target_names); do
-		case "${t}" in all | clean | verify) continue ;; esac
-		items+=("${t}" "$(target_desc "${t}")")
+		for s in $(target_subs "${t}"); do
+			case " ${MENU_RESET_SUBS} " in *" ${s} "*) ;; *) continue ;; esac
+			items+=("${t}:${s}" "$(printf '%-22s%s' "${t} ${s}" "${MENU_SUB_DESC[${s}]}")")
+		done
 	done
-	target="$(MENU_TITLE="Rebuild one part" menu_list "Which part do you want to rebuild?" --cancel-label "Back" -- "${items[@]}")" || return 1
-	subs="$(target_subs "${target}")"
-	# shellcheck disable=SC2086
-	set -- ${subs}
-	if [ $# -le 1 ]; then
-		echo "${target} ${1:-}"
-		return 0
-	fi
-	items=()
-	for s in "$@"; do
-		# "Change kernel options" of the main menu does this.
-		[ "${s}" != menuconfig ] || continue
-		items+=("${s}" "${MENU_SUB_DESC[${s}]:-}")
-	done
-	s="$(MENU_TITLE="Rebuild one part: ${target}" menu_list "What should be done with ${target}?" --cancel-label "Back" -- "${items[@]}")" || return 1
-	echo "${target} ${s}"
+	[ "${#items[@]}" -gt 0 ] || { menu_msg "This board has nothing to reset."; return 1; }
+	s="$(MENU_TITLE="Reset" menu_list "What do you want to reset? The next screen asks before anything is discarded." \
+		--no-tags --cancel-label "Back" -- "${items[@]}")" || return 1
+	echo "${s%%:*} ${s#*:}"
 }
 
 # Ask where the board is and try the login. Sets MENU_HOST and MENU_REMOTE,
@@ -580,7 +587,7 @@ menu_config() {
 	# The options of Settings, such as one that adds a kernel patch.
 	env=("${@:3}")
 	menu_command "${board}" kernel menuconfig "${variant}" "${env[@]}" >/dev/null
-	menu_ask "Open the kernel configuration editor. Later builds keep your changes. \"Rebuild one part > kernel > defconfig\" goes back to the board default.\n\n$(menu_kv Command "${MENU_LINE}")" \
+	menu_ask "Open the kernel configuration editor. Later builds keep your changes. \"Reset > kernel defconfig\" goes back to the board default.\n\n$(menu_kv Command "${MENU_LINE}")" \
 		--yes-label "Open" --no-label "Back" || return 1
 	if [ "${MENU_DRY_RUN:-0}" = 1 ]; then
 		menu_msg "Dry run, not started.\n\n$(menu_kv Command "${MENU_LINE}")"
@@ -617,7 +624,7 @@ menu_config() {
 		menu_msg "No kernel option changed."
 		return 0
 	fi
-	menu_ask "The kernel options changed, and later builds keep them.\n\nBuild everything now with the new options?" \
+	menu_ask "The kernel options changed, and later builds keep them.\n\nBuild the kernel now with the new options?" \
 		--yes-label "Build" --no-label "Later" || return 0
 	return 20
 }
@@ -669,7 +676,7 @@ menu_settings() {
 # The menu of one board. Returns 10 to switch board.
 menu_board() {
 	local board="$1" variant task key=1 items o name v part built text kind out rest
-	local -A tasks=([1]=build [2]=install [3]=verify [4]=part [5]=config [6]=clean [S]=settings [T]=doctor [R]=again)
+	local -A tasks=([1]=build [2]=install [3]=ipl [4]=config [5]=reset [6]=clean [S]=settings [T]=doctor [R]=again)
 	local again a_target a_sub a_how=""
 	local -A opt=()
 	local env=() exported
@@ -714,23 +721,37 @@ menu_board() {
 
 		items=()
 		again="$(menu_last_get "again.${board}")"
-		# An older menu could remember menuconfig or boot, which are no longer
-		# parts.
-		if [ -n "${again}" ] && [ "${again}" != "kernel|menuconfig" ] && [ "${again%%|*}" != boot ]; then
-			IFS='|' read -r a_target a_sub <<< "${again}"
+		# Only what this menu runs is run again. An older menu could remember
+		# any target and sub-command.
+		IFS='|' read -r a_target a_sub <<< "${again}"
+		case "${a_target}:${a_sub}" in
+			all: | install: | ipl: | ipl:all | ipl:force) ;;
+			*:defconfig | *:reset-src | *:force) ;;
+			*) again="" ;;
+		esac
+		if [ -n "${again}" ]; then
 			case "${a_target}:${a_sub}" in
 				install:*) a_how="asks for the board" ;;
 				*:reset-src | *:clean | *:force | *:defconfig | clean:*) a_how="asks first" ;;
 				*) a_how="starts at once" ;;
 			esac
-			items+=(R "$(printf '%-30s%s' "Run again" "${a_target}${a_sub:+ ${a_sub}}, ${a_how}")")
+			case "${a_target}:${a_sub}" in
+				all:*)     v="build the kernel" ;;
+				install:*) v="put on a board" ;;
+				ipl:force) v="build the IPL from clean sources" ;;
+				ipl:*)     v="build the IPL" ;;
+				*)         v="reset ${a_target} ${a_sub}" ;;
+			esac
+			items+=(R "$(printf '%-30s%s' "Run again" "${v}, ${a_how}")")
 		fi
 		items+=(
-			1   "Build everything              start here"
+			1   "Build the kernel              Image, DTBs, modules, to install"
 			2   "Put the build on a board      over the network"
-			3   "Check the build               without a board"
-			4   "Rebuild one part only         kernel, modules, ..."
-			5   "Change kernel options         menuconfig"
+		)
+		! menu_has_target ipl || items+=(3 "Build the IPL                 boot loader, flashed separately")
+		items+=(
+			4   "Change kernel options         menuconfig"
+			5   "Reset ...                     discard config or source changes"
 			6   "Delete the build output       sources are kept"
 			"-" "$(printf '%*s' $((MENU_W - 10)) '' | tr ' ' '-')"
 			S   "Settings                      board, kernel type, options"
@@ -745,11 +766,11 @@ menu_board() {
 		if [ "${task}" = again ]; then
 			# A run that discards something asks again.
 			[ "${a_how}" != "starts at once" ] || MENU_NOASK=1
-			case "${a_target}" in
-				all)     task=build ;;
-				install) task=install ;;
-				verify)  task=verify ;;
-				*)       task=part ;;
+			case "${a_target}:${a_sub}" in
+				all:*)         task=build ;;
+				install:*)     task=install ;;
+				ipl: | ipl:all) task=ipl ;;
+				*)             task=part ;;
 			esac
 		else
 			a_target=""
@@ -760,11 +781,14 @@ menu_board() {
 				menu_tools_ok "${board}" || continue
 				menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
 				rest="$(targets_outside_all | paste -sd' ' | sed 's/ /, /g')"
-				MENU_AGAIN="all|" menu_go bg "Build everything" "Build the ${kind} kernel and the extra modules for the ${DESCRIPTION}, and collect them in ${out}.${rest:+ ${rest} is not part of it, because the board boots a new kernel without it. \"Rebuild one part\" builds it.}\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
+				# What each step builds, from the board's targets.
+				part=""
+				for o in "${ALL_TARGETS[@]}"; do v="$(target_desc "${o}")"; part+="$(menu_kv "${o}" "${v//<board>/${board}}")\n"; done
+				MENU_AGAIN="all|" menu_go bg "Build the kernel" "Build the ${kind} kernel of the ${DESCRIPTION}, in these steps:\n\n${part}\n${out} then holds the kernel, the device trees and the modules, which \"Put the build on a board\" copies. After a change, only what changed is built again.${rest:+\n\n$(menu_kv "Not built" "${rest}, not needed to boot a new kernel. \"Build the IPL\" builds the boot loader.")}\n\nThe first run downloads several GB of sources. The output goes to a log, and this screen shows the progress." && key=2
 				;;
 			install)
 				if [ -z "${built}" ]; then
-					menu_msg "Nothing is built yet. Choose \"Build everything\" first."
+					menu_msg "Nothing is built yet. Choose \"Build the kernel\" first."
 					key=1
 					continue
 				fi
@@ -775,27 +799,33 @@ menu_board() {
 				MENU_ENV=() MENU_ARGS=(doctor "${board}") MENU_LINE="./build.sh doctor ${board}"
 				menu_go term "Check this PC" "List the tools this PC needs to build for the ${DESCRIPTION}. If some are missing, you see the package list and the menu asks before it installs them."
 				;;
-			verify)
-				menu_command "${board}" verify "" "" >/dev/null
-				MENU_AGAIN="verify|" menu_go bg "Check the build" "Check that the build in ${out} is complete and consistent, without a board."
+			ipl)
+				menu_tools_ok "${board}" || continue
+				menu_command "${board}" ipl "" "${variant}" "${env[@]}" >/dev/null
+				MENU_AGAIN="ipl|" menu_go bg "Build the IPL" "$(target_desc ipl).\n\nThe IPL is the boot loader in the flash of the board. A new kernel does not need it. This only builds it: \"Put the build on a board\" does not copy it, and a wrong IPL can leave the board unable to boot. docs/boards/${board}.md says how to write it."
 				;;
-			part)
-				if [ -n "${a_target}" ]; then
+			reset | part)
+				# part: "Run again" of a reset.
+				if [ "${task}" = part ]; then
 					part="${a_target} ${a_sub}"
 				else
-					part="$(menu_pick_part)" || continue
+					part="$(menu_pick_reset)" || continue
 				fi
 				# shellcheck disable=SC2086
 				set -- ${part}
-				menu_command "${board}" "$1" "${2:-}" "${variant}" "${env[@]}" >/dev/null
-				MENU_AGAIN="$1|${2:-}" menu_go bg "Rebuild one part: $1${2:+ $2}" "$(target_desc "$1")${2:+\n${2}: ${MENU_SUB_DESC[$2]:-}}"
+				# "ipl force" builds after the reset.
+				[ "$2" != force ] || menu_tools_ok "${board}" || continue
+				menu_command "${board}" "$1" "$2" "${variant}" "${env[@]}" >/dev/null
+				rest=""
+				[ "$2" != defconfig ] || rest="\n\nThe next \"Build the kernel\" builds with the board default."
+				MENU_AGAIN="$1|$2" menu_go bg "Reset: $1 $2" "${MENU_SUB_DESC[$2]:-} ($1). Your changes are lost.${rest}"
 				key=R
 				;;
 			config)
 				menu_config "${board}" "${variant}" "${env[@]}"
 				if [ $? = 20 ] && menu_tools_ok "${board}"; then
 					menu_command "${board}" all "" "${variant}" "${env[@]}" >/dev/null
-					MENU_NOASK=1 MENU_AGAIN="all|" menu_go bg "Build everything" "" && key=2
+					MENU_NOASK=1 MENU_AGAIN="all|" menu_go bg "Build the kernel" "" && key=2
 				fi
 				;;
 			clean)
