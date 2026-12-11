@@ -206,6 +206,38 @@ menu_stages() {
 
 menu_time() { printf '%d min %02d s' $(($1 / 60)) $(($1 % 60)); }
 
+# The progress screen is one dialog --progressbox, fed on fd MENU_PFD. A new
+# dialog for every update clears the screen each time, which flickers. The
+# progressbox shows the last lines it read, so every update is one screen of
+# exactly MENU_PARGS[0] lines. Its keyboard is a pipe that stays empty, so a
+# key or a click reaches menu_run_bg and not dialog. MENU_PARGS holds the
+# number of lines and the dialog options.
+menu_progress_open() {
+	exec {MENU_PFD}> >(
+		trap '' INT
+		exec 4< <(exec sleep infinity)
+		hold=$!
+		menu_dialog "${MENU_PARGS[@]:1}" --input-fd 4 \
+			--progressbox $((MENU_PARGS[0] + 2)) "${MENU_W}" > /dev/tty 2>&1
+		kill "${hold}" 2>/dev/null
+	)
+	MENU_PPID=$!
+}
+
+# menu_progress <text> shows a new screen. "\n" in <text> ends a line. It
+# opens the screen when it is not open, or no longer.
+menu_progress() {
+	[ -n "${MENU_PPID:-}" ] && kill -0 "${MENU_PPID}" 2>/dev/null || { menu_progress_close; menu_progress_open; }
+	printf '%b\n' "$1" >&"${MENU_PFD}" 2>/dev/null
+}
+
+menu_progress_close() {
+	[ -n "${MENU_PPID:-}" ] || return 0
+	exec {MENU_PFD}>&-
+	wait "${MENU_PPID}" 2>/dev/null
+	MENU_PPID=""
+}
+
 # Run the command behind a progress screen, with its output in <log>. The
 # screen lists every stage with its state and time, and the last log line, so
 # the user sees that a long stage is still running. A line
@@ -225,6 +257,12 @@ menu_run_bg() {
 	pid=$!
 	ask=0
 	trap 'ask=1' INT
+	MENU_PPID=""
+	# The lines of the text below.
+	MENU_PARGS=($((n + 6)) --title " ${MENU_TITLE}: running "
+		--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)")
+	# A write to a progress screen that ended fails, and does not end the menu.
+	trap '' PIPE
 	while kill -0 "${pid}" 2>/dev/null; do
 		now="${SECONDS}"
 		name="$(grep -a "^==> ${BOARD}: " "${log}" 2>/dev/null | tail -n 1 | awk '{print $3}')"
@@ -249,10 +287,8 @@ menu_run_bg() {
 		# With one stage the total is the time of that stage, shown above.
 		[ "${n}" -le 1 ] || text+="Total: $(menu_time $((now - start))).  "
 		text+="To stop: press Esc, or click anywhere."
-		menu_dialog --title " ${MENU_TITLE}: running " \
-			--backtitle "rdk-utils in ${RDK_ROOT}   (to stop: Esc, or click anywhere)" \
-			--cr-wrap --no-collapse --infobox "${text}" $((n + 9)) "${MENU_W}"
-		# dialog turned mouse reporting off when it ended.
+		menu_progress "${text}"
+		# Mouse reporting, for a click. dialog does not ask for it.
 		printf '\033[?1000h\033[?1006h' > /dev/tty
 		# Wait one second. A key or a mouse click ends the wait and asks to stop.
 		if IFS= read -rsn1 -t 1 key < /dev/tty; then
@@ -261,6 +297,7 @@ menu_run_bg() {
 		fi
 		[ "${ask}" = 1 ] && kill -0 "${pid}" 2>/dev/null || continue
 		ask=0
+		menu_progress_close
 		if MENU_TITLE="${MENU_TITLE}: stop?" menu_ask "The run goes on while you decide.\n\nStop it now? What is built so far is kept, and a later run continues from there." \
 			--yes-label "Stop" --no-label "Continue" --defaultno; then
 			MENU_STOPPED=1
@@ -272,6 +309,8 @@ menu_run_bg() {
 			kill -KILL -- "-${pid}" 2>/dev/null
 		fi
 	done
+	menu_progress_close
+	trap - PIPE
 	printf '\033[?1000l\033[?1006l' > /dev/tty
 	trap 'exit 130' INT
 	MENU_TIME="$(menu_time $((SECONDS - start)))"
